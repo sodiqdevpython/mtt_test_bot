@@ -21,6 +21,13 @@ class TelegramUser(models.Model):
     last_seen = models.DateTimeField("Oxirgi faollik", null=True, blank=True)
     # ilova (Web App) ochiq turganda har ~45 soniyada yangilanadi — "hozir onlayn"lar shundan hisoblanadi
     web_seen = models.DateTimeField("Ilovada oxirgi marta", null=True, blank=True, db_index=True)
+    # --- promokod (referal): foydalanuvchi botda o'z telefon raqamini yuborsa, raqami (998 siz) uning promokodi bo'ladi
+    phone = models.CharField("Telefon raqami", max_length=20, blank=True)
+    promo_code = models.CharField("Promokodi", max_length=20, null=True, blank=True, unique=True,
+                                  help_text="Telefon raqamining 998 dan keyingi qismi. Boshqalar shu kodni kiritadi")
+    used_promo = models.ForeignKey("self", verbose_name="Kiritgan promokodi egasi", null=True, blank=True,
+                                   on_delete=models.SET_NULL, related_name="referred",
+                                   help_text="Shu foydalanuvchining har bir tasdiqlangan to‘lovida ikkalasiga bonus tushadi")
 
     class Meta:
         verbose_name = "Foydalanuvchi"
@@ -210,6 +217,10 @@ class BillingSettings(models.Model):
     bonus_min_questions = models.PositiveIntegerField(
         "Bonus: testdagi eng kam savollar soni", default=1,
         help_text="Bundan kam savolli testlarga bonus berilmaydi (masalan 10). 1 — cheklov yo‘q")
+    promo_percent = models.PositiveIntegerField(
+        "Promokod: qo‘shimcha ulush (%)", default=30,
+        help_text="Promokod bilan qilingan to‘lovda to‘lovchiga ham, promokod egasiga ham to‘lov summasining "
+                  "shuncha foizi qo‘shimcha tushadi. 0 — promokodlar o‘chirilgan")
 
     class Meta:
         verbose_name = "Narx sozlamalari"
@@ -256,6 +267,10 @@ class Payment(models.Model):
     note = models.CharField("Foydalanuvchi izohi", max_length=255, blank=True)
     status = models.CharField("Holati", max_length=10, choices=STATUSES, default=PENDING, db_index=True)
     amount = models.PositiveBigIntegerField("Hisobga qo‘shilgan summa (so‘m)", null=True, blank=True)
+    # promokod: chek yuborilganda foydalanuvchida kiritilgan promokod bo'lsa, uning egasi shu yerga yoziladi
+    referrer = models.ForeignKey(TelegramUser, verbose_name="Promokod egasi", null=True, blank=True,
+                                 on_delete=models.SET_NULL, related_name="referral_payments")
+    promo_bonus = models.PositiveBigIntegerField("Promokod bonusi (har biriga, so‘m)", default=0)
     reject_reason = models.CharField("Rad etish sababi", max_length=255, blank=True)
     reviewed_by = models.ForeignKey(TelegramUser, verbose_name="Ko‘rib chiqqan admin", related_name="reviewed_payments",
                                     null=True, blank=True, on_delete=models.SET_NULL)

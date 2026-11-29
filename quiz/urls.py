@@ -14,5 +14,6 @@ urlpatterns = [
     path("api/me/", views.my_stats),
     path("api/account/", views.account),
     path("api/payments/", views.create_payment),
+    path("api/promo/", views.promo_code),
     path("staff/receipt/<int:pk>/", views.receipt_image, name="receipt_image"),
 ]

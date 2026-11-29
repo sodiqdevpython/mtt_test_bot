@@ -61,12 +61,15 @@ class TelegramUserAdmin(admin.ModelAdmin):
     list_display = ("full_name", "username_link", "tg_id", "online", "balance_col", "free_left", "paid_total",
                     "answered", "accuracy", "last_seen", "is_admin", "is_blocked")
     list_filter = (OnlineFilter, "is_admin", "unlimited", "is_blocked", "created_at", "last_seen")
-    search_fields = ("first_name", "last_name", "username", "tg_id")
+    search_fields = ("first_name", "last_name", "username", "tg_id", "phone")
+    raw_id_fields = ("used_promo",)
     readonly_fields = ("tg_id", "first_name", "last_name", "username", "language_code",
-                       "created_at", "last_seen", "web_seen")
+                       "created_at", "last_seen", "web_seen", "phone", "promo_code")
     fieldsets = (
         (None, {"fields": readonly_fields}),
         ("Hisob", {"fields": ("balance", "free_left", "unlimited")}),
+        ("Promokod", {"fields": ("used_promo",),
+                      "description": "Telefon raqami va o‘z promokodi yuqorida. Bu yerda — u kiritgan (do‘stining) promokodi."}),
         ("Huquqlar", {"fields": ("is_admin", "is_blocked")}),
     )
     inlines = [SessionInline]
@@ -349,13 +352,14 @@ class PaymentAdmin(admin.ModelAdmin):
     search_fields = ("user__first_name", "user__last_name", "user__username", "user__tg_id")
     list_select_related = ("user", "reviewed_by")
     date_hierarchy = "created_at"
-    fields = ("user", "preview", "note", "status", "amount", "reject_reason", "reviewed_by", "reviewed_at", "created_at")
+    fields = ("user", "preview", "note", "status", "amount", "reject_reason", "referrer", "promo_bonus",
+              "reviewed_by", "reviewed_at", "created_at")
 
     def has_add_permission(self, request):
         return False
 
     def get_readonly_fields(self, request, obj=None):
-        base = ("user", "preview", "note", "reviewed_by", "reviewed_at", "created_at")
+        base = ("user", "preview", "note", "referrer", "promo_bonus", "reviewed_by", "reviewed_at", "created_at")
         if obj is not None and obj.status != Payment.PENDING:  # qaror qabul qilingan — o'zgartirib bo'lmaydi
             return base + ("status", "amount", "reject_reason")
         return base

@@ -6,10 +6,10 @@ Backend — Django + Django REST Framework, baza — SQLite.
 
 ## Hisob-kitob qoidalari
 
-- **1 ta savol — 500 so‘m.** Pul savolga birinchi marta javob berilganda yechiladi; «Mashq» rejimida
-  o‘sha savolga qayta urinishlar bepul. Savolni ko‘rish, oldinga/ortga o‘tish — bepul.
+- **1 ta savol — 500 so‘m.** Pul savol foydalanuvchiga **birinchi marta ko‘rsatilganda** yechiladi — javob berish shart emas (aks holda savollarni bepul varaqlab chiqish mumkin bo‘lardi). Ko‘rilgan savolga qaytish, unga javob berish va «Mashq» rejimidagi qayta urinishlar — qo‘shimcha haqsiz. Savollar oldindan yuklab qo‘yilmaydi.
 - **Yangi foydalanuvchiga 3 ta savol bepul.**
-- Bepul savollar tugab, balans yetmasa — javob qabul qilinmaydi va «Hisobni to‘ldirish» oynasi chiqadi.
+- Bepul savollar tugab, balans yetmasa — keyingi savol ko‘rsatilmaydi (yangi test ham boshlanmaydi) va «Hisobni to‘ldirish» oynasi chiqadi.
+- Savol matnini ilovada belgilab nusxalab bo‘lmaydi. Skrinshotni to‘liq taqiqlab bo‘lmaydi — Telegram Web App'larga bunday imkoniyat bermaydi.
 - Narx va bepul savollar soni admin panelda o‘zgartiriladi: **Hisob-kitob sozlamalari**.
   (Bepul savollar soni faqat yangi qo‘shiladigan foydalanuvchilarga ta’sir qiladi.)
 
@@ -21,6 +21,14 @@ Test oxirigacha ishlanib, natija **80% va undan yuqori** bo‘lsa, shu testga sa
 - «Mashq» rejimida natija birinchi urinishdagi to‘g‘ri javoblar bo‘yicha hisoblanadi.
 - Sozlamalar admin panelda, **Narx sozlamalari**: qaytariladigan ulush (0 — o‘chirilgan), eng kam natija, testdagi eng kam savollar soni (masalan 10 qo‘yilsa, kichik testlarga bonus berilmaydi).
 - Berilgan bonuslar **Test urinishlari** ro‘yxatidagi «Bonus» ustunida ko‘rinadi.
+
+## Promokod (do‘stlarni taklif qilish)
+
+- Foydalanuvchi botdagi **«🎁 Promokod»** tugmasini bosib, o‘z telefon raqamini yuboradi (faqat Telegram tasdiqlagan o‘z kontakti qabul qilinadi). Raqamining 998 dan keyingi qismi — uning promokodi (masalan `901234567`).
+- Boshqa foydalanuvchi shu promokodni kiritadi: botda («Hisobni to‘ldirish» → «Promokodim bor», yoki shunchaki raqamni yozib yuboradi) yoki ilovaning «Hisob» bo‘limida. Kod uning profilida saqlanadi.
+- Shundan keyin uning **har bir tasdiqlangan to‘lovida** to‘lovchiga ham, promokod egasiga ham to‘lov summasining **30%** qismi qo‘shimcha tushadi. Masalan: 10 000 so‘m to‘lov → to‘lovchiga 13 000, promokod egasiga 3 000. Bonus faqat admin to‘lovni tasdiqlagandan keyin beriladi; ikkalasiga ham bot xabar yuboradi.
+- O‘z promokodini o‘zi ishlata olmaydi. Promokod bir martalik emas — har bir to‘lovda ishlaydi.
+- Adminlarga chek kelganda promokod va uning egasi ko‘rsatiladi. Foiz admin panelda: **Narx sozlamalari → Promokod: qo‘shimcha ulush** (0 — o‘chirilgan). Foydalanuvchi profilida telefon raqami, promokodi va u kiritgan promokod egasi ko‘rinadi; to‘lovda — promokod egasi va berilgan bonus.
 
 ## Hisobni to‘ldirish qanday ishlaydi
 
@@ -69,6 +77,7 @@ Chatning pastida doim menyu turadi:
 - **💳 Hisobni to‘ldirish** (`/tolov`) — balans, karta raqam(lar)i (ustiga bosilsa nusxalanadi) va ko‘rsatma;
   shundan keyin foydalanuvchi chek rasmini shu chatga yuboradi.
 - **💰 Balansim** (`/balans`) — balans, bepul savollar, tekshirilayotgan cheklar.
+- **🎁 Promokod** (`/promokod`) — eng pastda: o‘z promokodini olish (raqam yuborish) va ulashish.
 
 ## Testlar
 

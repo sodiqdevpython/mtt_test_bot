@@ -14,7 +14,7 @@ from rest_framework.decorators import api_view, parser_classes
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 
-from . import billing, hard, presence
+from . import billing, hard, presence, promo
 from .models import (BillingSettings, Module, Payment, Question, QuestionExplanation, QuizSession,
                      SessionQuestion, Topic)
 from .serializers import AnswerSerializer, StartSessionSerializer
@@ -87,6 +87,32 @@ def question_payload(s, index=None):
         data["correct_position"] = item.order.index("0")
         data["explanation"] = explanation_of(q)
     return data
+
+
+def open_question(s, index, user):
+    """Savol foydalanuvchiga ko'rsatilishidan oldin chaqiriladi: birinchi marta ko'rilayotgan bo'lsa, haq olinadi.
+
+    Haq savolni KO'RGANLIK uchun olinadi (javob berish shart emas) — aks holda savollarni bepul varaqlab
+    chiqish mumkin bo'lardi. Qaytaradi: True — ko'rsatish mumkin; False — mablag' yetmaydi yoki test yopilgan.
+    """
+    with transaction.atomic():
+        item = SessionQuestion.objects.select_for_update().filter(session=s, index=index).first()
+        if item is None or item.cost is not None:
+            return True  # yo'q savol (404 ni chaqiruvchi qaytaradi) yoki haqi allaqachon olingan
+        if s.finished_at:
+            return False  # yopilgan testning ko'rilmagan savollari ochilmaydi
+        cost = billing.charge_question(user.pk)
+        if cost is None:
+            return False
+        item.cost = cost
+        item.save(update_fields=["cost"])
+    return True
+
+
+def payment_required(user):
+    user.refresh_from_db()
+    return Response({"code": "payment_required", "detail": "Hisobingizda mablag‘ yetarli emas.",
+                     "account": billing.account_payload(user)}, status=402)
 
 
 def exam_mix_title():
@@ -182,7 +208,8 @@ def home(request):
             modules.append({"number": t.module.number, "title": t.module.title, "topics": []})
         modules[-1]["topics"].append(item)
 
-    active = (QuizSession.objects.filter(user=user, finished_at__isnull=True, position__gt=0)
+    # tugallanmagan test: savol ko'rilgan (haqi olingan) bo'lsa, javob berilmagan bo'lsa ham davom ettirish mumkin
+    active = (QuizSession.objects.filter(user=user, finished_at__isnull=True)
               .select_related("topic__module").order_by("-started_at").first())
     return Response({
         "user": {"name": user.first_name or str(user)},
@@ -227,11 +254,13 @@ def start_session(request):
         ids = pick_mixed(count or 30, exam_only=exam_only)
     if not ids:
         return Response({"detail": "Savollar topilmadi."}, status=400)
+    if not billing.account_payload(request.user)["can_answer"]:  # birinchi savolni ko'rsatishga ham mablag' yo'q
+        return payment_required(request.user)
 
     with transaction.atomic():
         # Bir vaqtda faqat bitta tugallanmagan test bo'ladi
         old = QuizSession.objects.filter(user=request.user, finished_at__isnull=True)
-        old.filter(position=0).delete()
+        old.filter(position=0).exclude(items__cost__gt=0).delete()  # pul yechilgan testlar hisobot uchun saqlanadi
         old.update(finished_at=timezone.now())
         label = exam_mix_title() if topic is None and ser.validated_data.get("pool") == "exam" else ""
         s = QuizSession.objects.create(user=request.user, topic=topic, is_mixed=topic is None, label=label,
@@ -240,23 +269,36 @@ def start_session(request):
         SessionQuestion.objects.bulk_create(
             SessionQuestion(session=s, question_id=qid, index=i, order=random_order(3 if qid in three else 4))
             for i, qid in enumerate(ids))
-    return Response({"session": session_payload(s), "question": question_payload(s)}, status=201)
+        open_question(s, 0, request.user)  # birinchi savol darhol ko'rsatiladi — haqi shu yerda olinadi
+    request.user.refresh_from_db()
+    return Response({"session": session_payload(s), "question": question_payload(s),
+                     "account": billing.account_payload(request.user)}, status=201)
 
 
 @api_view(["GET"])
 def session_detail(request, pk):
     s = get_object_or_404(QuizSession.objects.select_related("topic__module"), pk=pk, user=request.user)
-    return Response({"session": session_payload(s), "question": question_payload(s)})
+    current = None if s.is_complete else first_unanswered(s)
+    if current is not None and not s.finished_at and not open_question(s, current, request.user):
+        return payment_required(request.user)
+    request.user.refresh_from_db()
+    return Response({"session": session_payload(s), "question": question_payload(s),
+                     "account": billing.account_payload(request.user)})
 
 
 @api_view(["GET"])
 def question(request, pk, index):
     """Istalgan savolni ko'rish — oldingi/keyingi savolga o'tish uchun."""
     s = get_object_or_404(QuizSession.objects.select_related("topic__module"), pk=pk, user=request.user)
-    data = question_payload(s, index)
-    if data is None:
+    if not s.items.filter(index=index).exists():
         return Response({"detail": "Savol topilmadi."}, status=404)
-    return Response({"session": session_payload(s), "question": data})
+    if not open_question(s, index, request.user):
+        if s.finished_at:
+            return Response({"detail": "Bu test yopilgan."}, status=400)
+        return payment_required(request.user)
+    request.user.refresh_from_db()
+    return Response({"session": session_payload(s), "question": question_payload(s, index),
+                     "account": billing.account_payload(request.user)})
 
 
 @api_view(["POST"])
@@ -279,7 +321,7 @@ def answer(request, pk):
         if position >= len(item.order):
             return Response({"detail": "Bunday variant yo‘q."}, status=400)
 
-        if item.cost is None:  # bu savol uchun hali haq olinmagan — birinchi javobda olinadi
+        if item.cost is None:  # odatda haq savol ko'rsatilganda olingan bo'ladi; bu — eski testlar uchun zaxira
             cost = billing.charge_question(request.user.pk)
             if cost is None:
                 request.user.refresh_from_db()
@@ -412,6 +454,7 @@ def account(request):
         "payments": [payment_payload(p) for p in user.payments.all()[:15]],
         "spent": {"questions": spent["n"] or 0, "total": spent["total"] or 0},
         "bonus_total": QuizSession.objects.filter(user=user).aggregate(t=Sum("bonus"))["t"] or 0,
+        "promo": promo.payload(user),
     })
 
 
@@ -429,6 +472,20 @@ def create_payment(request):
     except billing.ReceiptError as e:
         return Response({"detail": str(e)}, status=400)
     return Response({"payment": payment_payload(payment)}, status=201)
+
+
+@api_view(["POST", "DELETE"])
+def promo_code(request):
+    """Do'stining promokodini kiritish (POST {code}) yoki olib tashlash (POST {clear: true} / DELETE)."""
+    if request.method == "DELETE" or request.data.get("clear"):
+        billing.clear_promo(request.user)
+    else:
+        try:
+            billing.apply_promo(request.user, str(request.data.get("code", "")))
+        except promo.PromoError as e:
+            return Response({"detail": str(e)}, status=400)
+    request.user.refresh_from_db()
+    return Response({"promo": promo.payload(request.user)})
 
 
 @staff_member_required

@@ -458,3 +458,23 @@ body.has-qnav #app { padding-bottom: calc(108px + env(safe-area-inset-bottom)); 
 .bonus.won span { font-weight: 600; }
 .price-note.gift { margin-top: 8px; background: var(--ok-bg); color: var(--ok); }
 .paynote.gift { margin: 12px 2px 4px; padding: 10px 14px; border-radius: 12px; background: var(--ok-bg); color: var(--ok); font-weight: 600; }
+
+/* ------------------------------------------------ savol matnini belgilab nusxalab bo'lmaydi */
+.qtext, .opt, .mistake, .qtopic { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+
+/* ------------------------------------------------ promokod */
+.promo { margin: 4px 0 14px; padding: 14px; border-radius: 16px; background: var(--card); box-shadow: var(--shadow); }
+.promo-hint { margin: 0 0 10px; font-weight: 600; font-size: .95rem; line-height: 1.4; }
+.promo-row { display: flex; gap: 8px; }
+.promo-row input {
+  flex: 1; min-width: 0; min-height: 52px; padding: 0 14px; border-radius: 14px; border: 2px solid var(--line);
+  background: var(--bg); color: var(--ink); font: inherit; font-size: 1.1rem; font-weight: 700; letter-spacing: .02em;
+}
+.promo-row input:focus { outline: none; border-color: var(--gold); }
+.promo-row .btn { width: auto; flex: none; margin: 0; min-height: 52px; padding: 0 18px; }
+.promo-used { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.promo-used span { font-weight: 600; line-height: 1.35; }
+.promo-used b { font-weight: 800; letter-spacing: .02em; }
+.promo-used small { display: block; color: var(--ok); font-weight: 650; font-size: .88rem; margin-top: 2px; }
+.promo-used .copy { background: var(--soft); color: var(--ink); }
+.paycard.promocard { background: linear-gradient(135deg, #1e7b3c, #175e2e); }

@@ -15,7 +15,7 @@ from django.db import transaction
 from django.db.models import F, Sum
 from django.utils import timezone
 
-from . import tg
+from . import promo, tg
 from .models import BillingSettings, Card, Payment, TelegramUser
 
 MAX_RECEIPT_BYTES = 8 * 1024 * 1024
@@ -114,7 +114,7 @@ def create_payment(user, data, note=""):
     if user.payments.filter(status=Payment.PENDING).count() >= MAX_PENDING:
         raise ReceiptError("Oldingi cheklaringiz hali tekshirilmoqda. Biroz kuting.")
     image = normalize_image(data)
-    payment = Payment(user=user, note=note[:255])
+    payment = Payment(user=user, note=note[:255], referrer=promo.active_referrer(user))
     payment.receipt.save(f"{uuid.uuid4().hex}.jpg", ContentFile(image), save=True)
     notify_admins(payment, image)
     return payment
@@ -128,6 +128,11 @@ def admin_caption(payment, footer=""):
              f"Hisobida: {money(u.balance)}"]
     if payment.note:
         lines.append(f"Izoh: {payment.note}")
+    ref = payment.referrer
+    pct = BillingSettings.get().promo_percent
+    if ref is not None and pct and payment.status == Payment.PENDING:
+        lines.append(f"🎟 Promokod: {ref.promo_code} ({ref.display_name or ref.tg_id}) — "
+                     f"tasdiqlansa ikkalasiga +{pct}% qo‘shiladi")
     if footer:
         lines += ["", footer]
     return "\n".join(lines)
@@ -173,27 +178,50 @@ def approve_payment(payment_id, amount, admin=None):
     if not MIN_AMOUNT <= amount <= MAX_AMOUNT:
         raise ValueError("summa noto'g'ri")
     with transaction.atomic():
-        payment = Payment.objects.select_for_update().select_related("user").get(pk=payment_id)
+        payment = Payment.objects.select_for_update().select_related("user", "referrer").get(pk=payment_id)
         if payment.status != Payment.PENDING:
             return None
+        # Promokod: to'lovchiga ham, promokod egasiga ham to'lov summasining promo_percent foizi qo'shimcha tushadi
+        cfg = BillingSettings.get()
+        referrer = payment.referrer
+        bonus = 0
+        if (referrer is not None and cfg.promo_percent and referrer.pk != payment.user_id
+                and not referrer.is_blocked):
+            bonus = amount * cfg.promo_percent // 100
         payment.status = Payment.APPROVED
         payment.amount = amount
+        payment.promo_bonus = bonus
         payment.reviewed_by = admin
         payment.reviewed_at = timezone.now()
         payment.asking_admin = None
         payment.save()
-        TelegramUser.objects.filter(pk=payment.user_id).update(balance=F("balance") + amount)
+        TelegramUser.objects.filter(pk=payment.user_id).update(balance=F("balance") + amount + bonus)
+        if bonus:
+            TelegramUser.objects.filter(pk=referrer.pk).update(balance=F("balance") + bonus)
     payment.user.refresh_from_db()
     who = f" — {admin.display_name or admin.tg_id}" if admin else ""
-    close_admin_messages(payment, f"✅ Tasdiqlandi: {money(amount)}{who}")
-    price = BillingSettings.get().price
+    extra = f" · promokod bonusi: {money(bonus)} + {money(bonus)}" if bonus else ""
+    close_admin_messages(payment, f"✅ Tasdiqlandi: {money(amount)}{who}{extra}")
+    price = cfg.price
     url = settings.WEBAPP_URL
+    credited = [f"Hisobingizga {money(amount)} qo‘shildi."]
+    if bonus:
+        credited = [f"To‘lov: {money(amount)}",
+                    f"🎟 Promokod bonusi ({cfg.promo_percent}%): +{money(bonus)}",
+                    f"Jami hisobingizga {money(amount + bonus)} qo‘shildi."]
     tg.safe("sendMessage", chat_id=payment.user.tg_id,
-            text=(f"✅ To‘lovingiz tasdiqlandi.\nHisobingizga {money(amount)} qo‘shildi.\n"
+            text=("✅ To‘lovingiz tasdiqlandi.\n" + "\n".join(credited) + "\n"
                   f"Balans: {money(payment.user.balance)} (taxminan {payment.user.balance // max(price, 1)} ta savol).\n\n"
                   "💪 Endi navbat sizda — o‘zingizni sinab ko‘ring, necha ball to‘playsiz?"),
             reply_markup=({"inline_keyboard": [[{"text": "📝 Testni ochish", "web_app": {"url": url}}]]}
                           if url.startswith("https://") else None))
+    if bonus:  # promokod egasiga xabar
+        referrer.refresh_from_db()
+        tg.safe("sendMessage", chat_id=referrer.tg_id,
+                text=("🎁 Promokodingiz ishladi!\n"
+                      f"Sizning promokodingiz bilan {money(amount)} to‘lov qilindi — hisobingizga "
+                      f"{money(bonus)} ({cfg.promo_percent}%) qo‘shildi.\n"
+                      f"Balans: {money(referrer.balance)}."))
     return payment
 
 
@@ -220,3 +248,27 @@ def reject_payment(payment_id, admin=None, reason=""):
 def cards_payload():
     return [{"id": c.id, "bank": c.bank, "number": c.number, "holder": c.holder}
             for c in Card.objects.filter(is_active=True)]
+
+
+# ------------------------------------------------------------------ promokod
+
+
+def refresh_admin_messages(payment):
+    """Tekshirilayotgan chekning adminlardagi xabarini yangilaydi (masalan, promokod keyin kiritilganda)."""
+    for m in payment.admin_messages or []:
+        tg.safe("editMessageCaption", chat_id=m["chat_id"], message_id=m["message_id"],
+                caption=admin_caption(payment), reply_markup=decision_keyboard(payment))
+
+
+def apply_promo(user, text):
+    """Promokodni foydalanuvchiga biriktiradi (promo.PromoError — noto'g'ri kod). Qaytaradi: kod egasi."""
+    owner = promo.apply_code(user, text)
+    for payment in user.payments.filter(status=Payment.PENDING).select_related("user", "referrer"):
+        refresh_admin_messages(payment)
+    return owner
+
+
+def clear_promo(user):
+    promo.clear_code(user)
+    for payment in user.payments.filter(status=Payment.PENDING).select_related("user", "referrer"):
+        refresh_admin_messages(payment)

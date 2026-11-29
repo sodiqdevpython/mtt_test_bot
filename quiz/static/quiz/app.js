@@ -403,7 +403,7 @@
       openQuiz(r);
     } catch (e) {
       if (button) button.disabled = false;
-      fail(e);
+      if (!payError(e)) fail(e);
     } finally {
       state.busy = false;
     }
@@ -416,7 +416,9 @@
       state.last = null;
       if (r.session.done || !r.question) { state.session = r.session; return showResult(); }
       openQuiz(r);
-    } catch (e) { fail(e); showHome(); }
+    } catch (e) {
+      if (e.message === "pay") { await showHome(); payError(e); } else { fail(e); showHome(); }
+    }
   }
 
   // ------------------------------------------------------------ test
@@ -509,14 +511,16 @@
     btn.classList.add("shake");
   }
 
-  function prefetch(index) {
-    const s = state.session;
-    if (index < 0 || index >= s.total || qcache.has(index)) return;
-    api(`sessions/${s.id}/q/${index}/`).then((r) => {
-      if (state.session && state.session.id === s.id && !qcache.has(index)) qcache.set(index, r.question);
-    }).catch(() => { /* keyin kerak bo'lganda qayta so'raladi */ });
+  // Server "mablag' yetmaydi" (402) desa: balansni yangilab, hisobni to'ldirish oynasini ochadi. Qaytaradi: shu xatomidi.
+  function payError(e) {
+    if (e.message !== "pay") return false;
+    if (e.data && e.data.account) setAccount(e.data.account);
+    haptic("warning");
+    openPaywall();
+    return true;
   }
 
+  // Har bir savol birinchi marta ko'rsatilganda haq olinadi, shuning uchun savollar oldindan yuklab qo'yilmaydi.
   async function goTo(index, dir) {
     const s = state.session;
     if (state.busy || index < 0 || index >= s.total || index === state.question.index) return;
@@ -527,7 +531,7 @@
         const r = await api(`sessions/${s.id}/q/${index}/`);
         q = r.question;
         state.session = r.session;
-      } catch (e) { state.busy = false; return fail(e); }
+      } catch (e) { state.busy = false; return payError(e) || fail(e); }
     }
     const wrap = document.getElementById("qwrap");
     if (wrap) wrap.classList.add("leave-" + dir);
@@ -537,7 +541,6 @@
     renderQuestion(dir);
     window.scrollTo(0, 0);
     state.busy = false;
-    prefetch(index + (dir === "back" ? -1 : 1));
   }
 
   function goNext() {
@@ -612,7 +615,6 @@
       if (!["wrong", "correct", "reveal"].some((c) => b.classList.contains(c))) b.classList.add("dim");
     });
     updateBar();
-    prefetch(q.index + 1);
 
     if (r.question.explanation) { // izoh bor — foydalanuvchi o'qib, "Keyingi"ni o'zi bosadi
       const box = document.getElementById("expl");
@@ -798,6 +800,7 @@
           </ol>
           ${w.note ? `<p class="paynote">${esc(w.note)}</p>` : ""}
           ${cards}
+          ${w.promo ? `<div class="promo" id="promoBox">${promoInner(w.promo)}</div>` : ""}
           <label class="btn ghost filebtn" id="pick">
             <input type="file" id="receipt" accept="image/*" hidden>
             <span id="pickLabel">Chek rasmini tanlash</span>
@@ -805,7 +808,57 @@
           <button class="btn" data-act="send-receipt" id="sendReceipt" disabled>Chekni yuborish</button>
         </section>
         ${pays}
+        ${myPromoHtml(w.promo)}
       </div>`;
+  }
+
+  // Promokod: do'stining kodi kiritilsa, har bir tasdiqlangan to'lovga qo'shimcha foiz tushadi (server hisoblaydi)
+  function promoInner(p) {
+    if (p.used) return `
+      <div class="promo-used">
+        <span>✅ Promokod qo‘llangan: <b>${esc(p.used)}</b><small>Har bir to‘lovingizga +${p.percent}% qo‘shiladi</small></span>
+        <button class="copy" data-act="promo-clear">O‘chirish</button>
+      </div>`;
+    return `
+      <p class="promo-hint">🎟 Do‘stingizning promokodi bormi? Kiriting — to‘lovingizga +${p.percent}% qo‘shiladi.</p>
+      <div class="promo-row">
+        <input id="promo" type="text" inputmode="numeric" maxlength="16" placeholder="Masalan: 901234567" autocomplete="off" aria-label="Promokod">
+        <button class="btn" data-act="promo-apply">Qo‘llash</button>
+      </div>`;
+  }
+
+  function myPromoHtml(p) {
+    if (!p) return "";
+    const body = p.my_code ? `
+        <div class="paycard promocard">
+          <div class="pc-top"><span>Promokod</span></div>
+          <div class="pc-num">${esc(p.my_code)}</div>
+          <div class="pc-bottom"><span>+${p.percent}% sizga va do‘stingizga</span>
+            <button class="copy" data-act="copy" data-copy="${esc(p.my_code)}">Nusxalash</button></div>
+        </div>
+        <p class="paynote">Do‘stlaringizga ulashing: ular hisobini to‘ldirayotganda shu promokodni kiritsa, ularga ham, sizga ham to‘lov summasining ${p.percent}% qismi qo‘shimcha tushadi.</p>
+        ${p.friends_payments ? `<p class="paynote gift">📊 Promokodingiz bilan ${p.friends_payments} ta to‘lov qilindi — sizga jami +${money(p.earned)} tushdi.</p>` : ""}` : `
+        <p class="paynote">O‘z promokodingizni olish uchun botdagi «🎁 Promokod» tugmasini bosib, telefon raqamingizni yuboring. Do‘stlaringiz shu promokod bilan to‘lov qilsa, ularga ham, sizga ham ${p.percent}% qo‘shimcha tushadi.</p>`;
+    return `<section class="module"><h2>Mening promokodim</h2>${body}</section>`;
+  }
+
+  async function setPromo(body, btn) {
+    if (state.busy) return;
+    state.busy = true;
+    if (btn) btn.disabled = true;
+    try {
+      const r = await api("promo/", body);
+      if (state.wallet) state.wallet.promo = r.promo;
+      const box = document.getElementById("promoBox");
+      if (box && r.promo) box.innerHTML = promoInner(r.promo); // faqat shu qism yangilanadi (tanlangan chek rasmi saqlanadi)
+      haptic("success");
+      toast(body.clear ? "Promokod olib tashlandi." : "Promokod qabul qilindi!");
+    } catch (e) {
+      if (btn) btn.disabled = false;
+      if (e.detail) toast(e.detail); else fail(e);
+    } finally {
+      state.busy = false;
+    }
   }
 
   async function sendReceipt(btn) {
@@ -870,6 +923,11 @@
     else if (act === "wallet") showWallet();
     else if (act === "copy") copyText(el.dataset.copy, el);
     else if (act === "send-receipt") sendReceipt(el);
+    else if (act === "promo-apply") {
+      const input = document.getElementById("promo");
+      const code = input ? input.value.trim() : "";
+      if (!code) toast("Promokodni kiriting."); else setPromo({ code }, el);
+    } else if (act === "promo-clear") setPromo({ clear: true }, el);
     else if (act === "resume") resume(state.home.resume.id);
     else if (act === "font") {
       const step = (parseInt(store.get("font", "0"), 10) + 1) % FONT_STEPS.length;
