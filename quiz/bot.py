@@ -1,10 +1,11 @@
 """Telegram bot mantiqi: xabar va tugma bosilishlarini qayta ishlash.
 
-Foydalanuvchi uchun: /start (Web App tugmasi), chek rasmini yuborish.
+Foydalanuvchi uchun: /start (Web App tugmasi), pastki menyu ("Hisobni to'ldirish", "Balansim"), chek rasmini yuborish.
 Admin uchun (Django admin'da "Admin" belgisi qo'yilgan profil): chek kelganda "Tasdiqlash" / "Rad etish",
 tasdiqlashda — hisobga qo'shiladigan summani raqam bilan yozish.
 """
 import re
+from html import escape
 
 from django.utils import timezone
 
@@ -13,23 +14,84 @@ from .auth import upsert_user
 from .models import BillingSettings, Payment, TelegramUser
 
 BUTTON_TEXT = "📝 Testni ochish"
+BTN_TOPUP = "💳 Hisobni to‘ldirish"
+BTN_BALANCE = "💰 Balansim"
+# Chatning pastida doim turadigan menyu (yozish maydoni o'rnida)
+MENU = {"keyboard": [[{"text": BTN_TOPUP}, {"text": BTN_BALANCE}]], "resize_keyboard": True, "is_persistent": True}
+COMMANDS = [{"command": "start", "description": "Testlarni ochish"},
+            {"command": "tolov", "description": "Hisobni to‘ldirish"},
+            {"command": "balans", "description": "Balansim"}]
 
 
 def welcome_text(user):
     cfg = BillingSettings.get()
     name = f", {user.first_name}" if user.first_name else ""
     lines = [f"Assalomu alaykum{name}!", "",
-             "Imtihonga tayyorlanish uchun testlar shu yerda. Boshlash uchun pastdagi tugmani bosing.", "",
+             "Imtihonga tayyorlanish uchun testlar shu yerda.", "",
              f"1 ta savol — {billing.money(cfg.price)}."]
     if user.free_left:
         lines.append(f"Sizda {user.free_left} ta bepul savol bor.")
-    lines.append("Hisobni to‘ldirish: ilovadagi «Hisob» bo‘limi yoki chek rasmini shu chatga yuboring.")
+    lines.append(f"Hisobni to‘ldirish uchun pastdagi «{BTN_TOPUP}» tugmasini bosing.")
     return "\n".join(lines)
 
 
 def send_welcome(user, chat_id, webapp_url):
-    markup = {"inline_keyboard": [[{"text": BUTTON_TEXT, "web_app": {"url": webapp_url}}]]} if webapp_url else None
-    tg.safe("sendMessage", chat_id=chat_id, text=welcome_text(user), reply_markup=markup)
+    tg.safe("sendMessage", chat_id=chat_id, text=welcome_text(user), reply_markup=MENU)
+    if webapp_url:
+        tg.safe("sendMessage", chat_id=chat_id, text="Testlarni boshlash uchun tugmani bosing 👇",
+                reply_markup={"inline_keyboard": [[{"text": BUTTON_TEXT, "web_app": {"url": webapp_url}}]]})
+
+
+# ------------------------------------------------------------------ foydalanuvchi: hisob menyusi
+
+
+def card_number(number):
+    digits = re.sub(r"\D", "", number)
+    return " ".join(digits[i:i + 4] for i in range(0, len(digits), 4)) if digits else number
+
+
+def balance_lines(user):
+    cfg = BillingSettings.get()
+    if user.unlimited:
+        return ["Sizga testlar bepul — pul yechilmaydi."]
+    lines = [f"💰 Balans: <b>{billing.money(user.balance)}</b>"]
+    if user.free_left:
+        lines.append(f"🎁 Bepul savollar: {user.free_left} ta")
+    lines.append(f"1 ta savol — {billing.money(cfg.price)}"
+                 + (f" (balans {user.balance // cfg.price} ta savolga yetadi)" if cfg.price and user.balance >= cfg.price else ""))
+    return lines
+
+
+def send_balance(user, chat_id):
+    lines = balance_lines(user)
+    waiting = user.payments.filter(status=Payment.PENDING).count()
+    if waiting:
+        lines += ["", f"⏳ Tekshirilayotgan cheklar: {waiting} ta"]
+    last = user.payments.exclude(status=Payment.PENDING).order_by("-reviewed_at").first()
+    if last is not None:
+        lines.append(f"Oxirgi chek: ✅ +{billing.money(last.amount or 0)}" if last.status == Payment.APPROVED
+                     else "Oxirgi chek: ❌ qabul qilinmadi")
+    tg.safe("sendMessage", chat_id=chat_id, text="\n".join(lines), parse_mode="HTML", reply_markup=MENU)
+
+
+def send_topup(user, chat_id):
+    cards = billing.cards_payload()
+    if not cards:
+        tg.safe("sendMessage", chat_id=chat_id, reply_markup=MENU,
+                text="To‘lov kartasi hali qo‘shilmagan. Birozdan keyin qayta urinib ko‘ring.")
+        return
+    lines = balance_lines(user) + ["", "<b>Hisobni to‘ldirish</b>",
+                                   "1. Quyidagi kartaga istalgan summani o‘tkazing "
+                                   "(raqam ustiga bossangiz, nusxalanadi):", ""]
+    for c in cards:
+        title = " · ".join(escape(x) for x in (c["bank"], c["holder"]) if x)
+        lines.append(f"💳 <code>{escape(card_number(c['number']))}</code>" + (f"\n      {title}" if title else ""))
+    lines += ["", "2. To‘lov chekining rasmini (skrinshot) <b>shu chatga yuboring</b>.",
+              "3. Admin tasdiqlagach, pul hisobingizga tushadi va sizga xabar keladi."]
+    note = BillingSettings.get().note.strip()
+    if note:
+        lines += ["", escape(note)]
+    tg.safe("sendMessage", chat_id=chat_id, text="\n".join(lines), parse_mode="HTML", reply_markup=MENU)
 
 
 # ------------------------------------------------------------------ admin: tugmalar
@@ -145,7 +207,13 @@ def handle_update(update, webapp_url=""):
     user = upsert_user(sender)
     if user.is_blocked:
         return
-    text = msg.get("text") or ""
+    text = (msg.get("text") or "").strip()
+    chat_id = msg["chat"]["id"]
+    command = text.split()[0].split("@")[0].lower() if text.startswith("/") else ""
+    if text == BTN_TOPUP or command == "/tolov":
+        return send_topup(user, chat_id)
+    if text == BTN_BALANCE or command == "/balans":
+        return send_balance(user, chat_id)
     if user.is_admin and text and handle_admin_amount(user, text):
         return
     if handle_receipt(user, msg):

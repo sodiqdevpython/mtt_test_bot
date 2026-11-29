@@ -1,11 +1,12 @@
+from django import forms
 from django.contrib import admin, messages
 from django.urls import reverse
 from django.db.models import Count, Q
 from django.utils.html import format_html
 
-from . import billing
-from .models import (BillingSettings, Card, Module, Payment, Question, QuestionExplanation, QuizSession,
-                     SessionQuestion, TelegramUser, Topic)
+from . import billing, tg
+from .models import (BillingSettings, Card, Module, Payment, PaymentAdminProfile, Question,
+                     QuestionExplanation, QuizSession, SessionQuestion, TelegramUser, Topic)
 
 
 class ReadOnlyInline(admin.TabularInline):
@@ -96,6 +97,92 @@ class TelegramUserAdmin(admin.ModelAdmin):
     @admin.display(description="To‘g‘ri (1-urinishda)")
     def accuracy(self, obj):
         return f"{round(100 * obj._correct / obj._answered)}%" if obj._answered else "—"
+
+
+class PaymentAdminAddForm(forms.ModelForm):
+    tg_id = forms.IntegerField(
+        label="Telegram ID", min_value=1,
+        help_text="Raqamli ID, masalan 123456789. Bilish uchun u odam Telegramda @userinfobot ga yozsin. "
+                  "Agar u botdan foydalangan bo‘lsa, shu profili admin qilinadi.")
+
+    class Meta:
+        model = PaymentAdminProfile
+        fields = ("tg_id", "first_name")
+        labels = {"first_name": "Ism (ixtiyoriy)"}
+        help_texts = {"first_name": "U botga kirganda Telegramdagi ismi bilan almashadi."}
+
+    def validate_unique(self):
+        pass  # mavjud foydalanuvchi bo'lsa xato emas — u admin qilinadi (save_model)
+
+
+@admin.register(PaymentAdminProfile)
+class PaymentAdminProfileAdmin(admin.ModelAdmin):
+    """Cheklarni tasdiqlaydigan odamlar. Qo'shish uchun Telegram ID kifoya."""
+    list_display = ("full_name", "tg_id", "username_link", "last_seen", "is_blocked")
+    search_fields = ("first_name", "last_name", "username", "tg_id")
+    actions = ["revoke"]
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).filter(is_admin=True)
+
+    def get_form(self, request, obj=None, **kwargs):
+        if obj is None:
+            kwargs["form"] = PaymentAdminAddForm
+        return super().get_form(request, obj, **kwargs)
+
+    def get_fields(self, request, obj=None):
+        if obj is None:
+            return ("tg_id", "first_name")
+        return ("tg_id", "full_name", "username_link", "last_seen", "is_admin", "is_blocked")
+
+    def get_readonly_fields(self, request, obj=None):
+        return () if obj is None else ("tg_id", "full_name", "username_link", "last_seen")
+
+    def has_delete_permission(self, request, obj=None):
+        return False  # profil o'chirilmaydi (natijalari bilan birga ketadi) — faqat adminlikdan chiqariladi
+
+    def get_actions(self, request):
+        actions = super().get_actions(request)
+        actions.pop("delete_selected", None)
+        return actions
+
+    @admin.action(description="Tanlanganlarni adminlikdan chiqarish")
+    def revoke(self, request, queryset):
+        n = queryset.update(is_admin=False)
+        self.message_user(request, f"{n} ta profil adminlikdan chiqarildi.")
+
+    @admin.display(description="Ism", ordering="first_name")
+    def full_name(self, obj):
+        return f"{obj.first_name} {obj.last_name}".strip() or "—"
+
+    @admin.display(description="Username", ordering="username")
+    def username_link(self, obj):
+        if not obj.username:
+            return "—"
+        return format_html('<a href="https://t.me/{0}" target="_blank" rel="noopener">@{0}</a>', obj.username)
+
+    def save_model(self, request, obj, form, change):
+        if change:
+            return super().save_model(request, obj, form, change)
+        existing = TelegramUser.objects.filter(tg_id=obj.tg_id).first()
+        if existing is not None:  # botdan foydalangan odam — o'sha profil admin qilinadi
+            existing.is_admin = True
+            existing.save(update_fields=["is_admin"])
+            obj.__dict__.update({k: v for k, v in existing.__dict__.items() if k != "_state"})
+            obj._state.adding = False
+        else:
+            obj.is_admin = True
+            obj.free_left = BillingSettings.get().free_questions
+            super().save_model(request, obj, form, change)
+        ok = tg.safe("sendMessage", chat_id=obj.tg_id,
+                     text="Siz to‘lov admini etib tayinlandingiz.\n"
+                          "Foydalanuvchilar yuborgan chek rasmlari shu chatga keladi: «Tasdiqlash»ni bosib, "
+                          "kartaga tushgan summani yozasiz yoki «Rad etish»ni bosasiz.")
+        if ok:
+            messages.success(request, "Bot bu profilga xabar yubordi — cheklar unga kelaveradi.")
+        else:
+            messages.warning(request, "Bot bu profilga xabar yubora olmadi. U botga kirib /start bosishi kerak "
+                                      "(Telegram ID to‘g‘riligini ham tekshiring) — shundan keyin cheklar unga keladi.")
 
 
 class SessionQuestionInline(ReadOnlyInline):

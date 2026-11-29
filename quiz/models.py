@@ -15,7 +15,8 @@ class TelegramUser(models.Model):
                                     help_text="Belgilansa, bu foydalanuvchidan pul yechilmaydi")
     is_admin = models.BooleanField("To‘lov admini", default=False,
                                    help_text="Chek rasmlari shu profilga keladi va u to‘lovni tasdiqlaydi. "
-                                             "Profil avval botga /start yuborgan bo‘lishi kerak.")
+                                             "Bot unga yoza olishi uchun u botga kamida bir marta /start yuborgan "
+                                             "bo‘lishi kerak.")
     created_at = models.DateTimeField("Qo‘shilgan", auto_now_add=True)
     last_seen = models.DateTimeField("Oxirgi faollik", null=True, blank=True)
 
@@ -36,6 +37,15 @@ class TelegramUser(models.Model):
     @property
     def is_authenticated(self):
         return True
+
+
+class PaymentAdminProfile(TelegramUser):
+    """Admin panelda alohida bo'lim: to'lov adminlari (Telegram ID bo'yicha qo'shiladi). Jadvali — TelegramUser."""
+
+    class Meta:
+        proxy = True
+        verbose_name = "To‘lov admini"
+        verbose_name_plural = "To‘lov adminlari"
 
 
 class Module(models.Model):

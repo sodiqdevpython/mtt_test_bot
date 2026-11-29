@@ -30,12 +30,23 @@ Bitta foydalanuvchida bir vaqtda ko‘pi bilan 3 ta tekshirilmagan chek bo‘lis
 | Bo‘lim | Nima qilinadi |
 |--------|---------------|
 | **Kartalar** | Pul o‘tkaziladigan karta(lar): bank, raqam, egasi. Bir nechta bo‘lsa — hammasi ko‘rinadi. «Faol» belgisini olib tashlasangiz, yashiriladi. |
-| **Foydalanuvchilar** | Balans, bepul savollar, **«To‘lov admini»** belgisi (cheklarni tasdiqlaydigan odamlar), «Cheksiz» (pul yechilmaydi), bloklash. |
+| **To‘lov adminlari** | Cheklarni tasdiqlaydigan odamlar — Telegram ID bo‘yicha qo‘shiladi. |
+| **Foydalanuvchilar** | Balans, bepul savollar, «To‘lov admini» belgisi, «Cheksiz» (pul yechilmaydi), bloklash. |
 | **To‘lovlar** | Barcha cheklar, rasmi, kim va qachon tasdiqlagani. Bu yerdan ham tasdiqlash / rad etish mumkin. |
 | **Hisob-kitob sozlamalari** | Savol narxi, yangi foydalanuvchiga bepul savollar soni, qo‘shimcha ko‘rsatma matni. |
 
-**To‘lov adminini qo‘shish:** u avval botga `/start` yuborishi kerak (shunda foydalanuvchilar ro‘yxatida paydo bo‘ladi),
-keyin admin panelda uning profilida «To‘lov admini» belgilanadi.
+**To‘lov adminini qo‘shish:** admin panelda **To‘lov adminlari → Qo‘shish**, u yerga odamning **Telegram ID** raqami yoziladi
+(bilish uchun u Telegramda `@userinfobot` ga yozsin). Bot unga darhol xabar yuborib ko‘radi:
+yetib bormasa, admin panel ogohlantiradi — u odam botga kirib `/start` bosishi kerak (Telegram botga o‘zi yozmagan
+odamga xabar yuborishga ruxsat bermaydi). Adminlikdan chiqarish: ro‘yxatda belgilab, «Tanlanganlarni adminlikdan chiqarish».
+
+## Botdagi menyu
+
+Chatning pastida doim ikkita tugma turadi (ilovani ochmasdan ham ishlaydi):
+
+- **💳 Hisobni to‘ldirish** (`/tolov`) — balans, karta raqam(lar)i (ustiga bosilsa nusxalanadi) va ko‘rsatma;
+  shundan keyin foydalanuvchi chek rasmini shu chatga yuboradi.
+- **💰 Balansim** (`/balans`) — balans, bepul savollar, tekshirilayotgan cheklar.
 
 ## Testlar
 

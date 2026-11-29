@@ -28,7 +28,7 @@ class Command(BaseCommand):
         while True:  # tarmoq vaqtincha uzilsa bot yiqilmasin — qayta urinamiz
             try:
                 me = tg.api("getMe")
-                tg.api("setMyCommands", commands=[{"command": "start", "description": "Testlarni ochish"}])
+                tg.api("setMyCommands", commands=bot.COMMANDS)
                 tg.api("setChatMenuButton",
                        menu_button={"type": "web_app", "text": "Testlar", "web_app": {"url": url}})
                 tg.api("deleteWebhook")
