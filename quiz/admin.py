@@ -1,12 +1,13 @@
 from django import forms
 from django.contrib import admin, messages
+from django.db import transaction
 from django.urls import reverse
 from django.db.models import Count, Q
 from django.utils import timezone
 from django.utils.html import format_html
 
-from . import billing, presence, tg
-from .models import (BillingSettings, Card, Module, Payment, PaymentAdminProfile, Question,
+from . import billing, broadcast, presence, tg
+from .models import (BillingSettings, Broadcast, Card, Module, Payment, PaymentAdminProfile, Question,
                      QuestionExplanation, QuizSession, SessionQuestion, TelegramUser, Topic)
 
 
@@ -217,11 +218,11 @@ class SessionQuestionInline(ReadOnlyInline):
 
 @admin.register(QuizSession)
 class QuizSessionAdmin(admin.ModelAdmin):
-    list_display = ("user", "title_col", "mode", "progress", "percent_col", "started_at", "finished_at")
+    list_display = ("user", "title_col", "mode", "progress", "percent_col", "bonus", "started_at", "finished_at")
     list_filter = ("mode", "is_mixed", "topic__module", "started_at")
     search_fields = ("user__first_name", "user__last_name", "user__username", "user__tg_id")
     list_select_related = ("user", "topic")
-    readonly_fields = ("user", "topic", "is_mixed", "mode", "total", "position", "correct_count",
+    readonly_fields = ("user", "topic", "is_mixed", "mode", "total", "position", "correct_count", "bonus",
                        "started_at", "finished_at")
     inlines = [SessionQuestionInline]
     date_hierarchy = "started_at"
@@ -393,6 +394,75 @@ class PaymentAdmin(admin.ModelAdmin):
         elif obj.status == Payment.REJECTED:
             billing.reject_payment(obj.pk, reason=obj.reject_reason)
             messages.warning(request, "Chek rad etildi, foydalanuvchiga xabar yuborildi.")
+
+
+# ------------------------------------------------------------------ yangilik yuborish
+
+
+class BroadcastForm(forms.ModelForm):
+    audience = forms.ChoiceField(
+        label="Kimga", choices=Broadcast.AUDIENCES, widget=forms.RadioSelect,
+        help_text="Avval «Sinov»ni tanlab, xabar qanday ko‘rinishini tekshirib olish mumkin. "
+                  "«Hammaga» tanlansa, saqlash bosilishi bilan yuboriladi — qaytarib bo‘lmaydi.")
+
+    class Meta:
+        model = Broadcast
+        fields = ("text", "with_button", "audience")
+        widgets = {"text": forms.Textarea(attrs={"rows": 12, "cols": 80})}
+        help_texts = {"text": "Oddiy matn (emoji mumkin). Foydalanuvchiga aynan shu ko‘rinishda boradi."}
+
+
+@admin.register(Broadcast)
+class BroadcastAdmin(admin.ModelAdmin):
+    """Yangilik yozib, bot orqali foydalanuvchilarga yuborish. "Qo'shish" → matn → kimga → Saqlash."""
+    form = BroadcastForm
+    list_display = ("short", "audience", "status", "progress", "created_at", "finished_at")
+    list_filter = ("status", "audience")
+    actions = ["send_to_all", "resume"]
+
+    def get_fields(self, request, obj=None):
+        if obj is None:
+            return ("text", "with_button", "audience")
+        return ("text", "with_button", "audience", "status", "progress", "created_at", "finished_at")
+
+    def get_readonly_fields(self, request, obj=None):
+        return () if obj is None else ("status", "progress", "created_at", "finished_at")
+
+    def has_change_permission(self, request, obj=None):
+        return False  # yuborilgan xabarni o'zgartirib bo'lmaydi (faqat ko'rish)
+
+    @admin.display(description="Xabar")
+    def short(self, obj):
+        return obj.text[:70]
+
+    @admin.display(description="Yetib bordi")
+    def progress(self, obj):
+        note = " — to‘xtab qolgan, «Davom ettirish»ni bosing" if broadcast.is_stalled(obj) else ""
+        return f"{obj.sent} / {obj.total} (yetib bormadi: {obj.failed}){note}"
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        count = broadcast.recipients(obj).count()
+        transaction.on_commit(lambda: broadcast.start(obj.pk))
+        messages.success(request, f"Yangilik {count} kishiga yuborilmoqda. Holatini shu ro‘yxatda ko‘rasiz "
+                                  "(sahifani yangilang).")
+
+    @admin.action(description="Shu xabarni HAMMAGA yuborish (sinovdan keyin)")
+    def send_to_all(self, request, queryset):
+        if queryset.count() != 1:
+            return self.message_user(request, "Bitta yangilikni tanlang.", messages.ERROR)
+        src = queryset.get()
+        copy = Broadcast.objects.create(text=src.text, with_button=src.with_button, audience=Broadcast.ALL)
+        transaction.on_commit(lambda: broadcast.start(copy.pk))
+        self.message_user(request, f"Yangilik {broadcast.recipients(copy).count()} kishiga yuborilmoqda.")
+
+    @admin.action(description="To‘xtab qolgan yuborishni davom ettirish")
+    def resume(self, request, queryset):
+        stalled = [b for b in queryset if broadcast.is_stalled(b)]
+        for b in stalled:
+            broadcast.start(b.pk)
+        self.message_user(request, f"{len(stalled)} ta yuborish davom ettirildi." if stalled
+                          else "Tanlanganlar orasida to‘xtab qolgan yuborish yo‘q.")
 
 
 # ------------------------------------------------------------------ hozir onlayn

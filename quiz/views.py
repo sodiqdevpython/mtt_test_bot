@@ -312,6 +312,8 @@ def answer(request, pk):
                 s.finished_at = timezone.now()
             s.save(update_fields=["position", "correct_count", "finished_at"])
         item.save(update_fields=["tried", "answered", "first_try_correct", "answered_at", "cost"])
+        if resolved and s.is_complete:  # test tugadi — yaxshi natija uchun pulning bir qismi qaytariladi
+            billing.grant_bonus(s)
 
     request.user.refresh_from_db()
     return Response({
@@ -337,6 +339,10 @@ def result(request, pk):
         "percent": s.percent,
         "mistakes": [{"text": i.question.text, "correct": i.question.correct,
                       "explanation": explanation_of(i.question)} for i in missed],
+        # shu testga sarflangan pul va (natija yaxshi bo'lsa) hisobga qaytarilgan bonus
+        "spent": billing.session_spent(s),
+        "bonus": s.bonus or 0,
+        "account": billing.account_payload(request.user),
     })
 
 
@@ -405,6 +411,7 @@ def account(request):
         "cards": billing.cards_payload(),
         "payments": [payment_payload(p) for p in user.payments.all()[:15]],
         "spent": {"questions": spent["n"] or 0, "total": spent["total"] or 0},
+        "bonus_total": QuizSession.objects.filter(user=user).aggregate(t=Sum("bonus"))["t"] or 0,
     })
 
 

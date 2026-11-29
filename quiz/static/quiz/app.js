@@ -341,7 +341,9 @@
     const a = state.account;
     if (!a || a.unlimited) return "";
     const have = a.free_left > 0 ? `Bepul savollar: ${a.free_left} ta` : `Hisobingizda: ${money(a.balance)}`;
-    return `<p class="price-note">1 ta savol — ${money(a.price)} · <span>${have}</span></p>`;
+    const b = a.bonus;
+    return `<p class="price-note">1 ta savol — ${money(a.price)} · <span>${have}</span></p>`
+      + (b ? `<p class="price-note gift">🎁 Natija ${b.threshold}% va undan yuqori bo‘lsa, sarflangan pulning ${b.percent}% qismi qaytadi</p>` : "");
   }
 
   // "Tushgan testlar"da bir nechta to'plam bo'lsa — avval qaysi biri ekanini tanlash oynasi
@@ -650,6 +652,21 @@
     const level = p >= 85 ? "" : p >= 60 ? "mid" : "low";
     const title = p >= 85 ? "Ajoyib natija!" : p >= 60 ? "Yaxshi natija" : "Yana mashq qiling";
     const C = 2 * Math.PI * 52;
+    // Bonus: test yaxshi natija bilan tugasa, unga sarflangan pulning bir qismi hisobga qaytadi (server hisoblaydi)
+    const rule = state.account && state.account.bonus;
+    let bonus = "";
+    if (r.bonus > 0) {
+      bonus = `
+        <div class="bonus won">
+          <b>🎉 Siz ${money(r.bonus)} ishlab oldingiz!</b>
+          <span>Natijangiz ${p}% — shu testga sarflangan ${money(r.spent)}ning ${rule ? rule.percent + "% qismi" : "bir qismi"} hisobingizga qaytarildi.</span>
+        </div>`;
+    } else if (rule && r.session.done && r.spent > 0 && r.session.total >= rule.min_questions) {
+      bonus = `
+        <div class="bonus">
+          <span>Natija ${rule.threshold}% va undan yuqori bo‘lsa, testga sarflangan pulning ${rule.percent}% qismi hisobingizga qaytadi. Yana urinib ko‘ring!</span>
+        </div>`;
+    }
     const mistakes = r.mistakes.length ? `
       <section class="mistakes">
         <h3>Xato qilingan savollar</h3>
@@ -672,6 +689,7 @@
           <div class="stat ok"><b>${r.correct}</b><span>To‘g‘ri</span></div>
           <div class="stat bad"><b>${r.wrong}</b><span>Xato</span></div>
         </div>
+        ${bonus}
         <div class="actions">
           <button class="btn" data-act="again">Yana bir bor</button>
           <button class="btn ghost" data-act="home">Bosh sahifa</button>
@@ -768,7 +786,9 @@
           <span>Balans</span>
           <b>${a.unlimited ? "Cheksiz" : money(a.balance)}</b>
           <small>${a.unlimited ? "Sizdan pul yechilmaydi" : a.free_left > 0 ? "Bepul savollar: " + a.free_left + " ta" : "Taxminan " + approx + " ta savolga yetadi"}</small>
+          ${w.bonus_total ? `<small>🎁 Jami bonuslar: +${money(w.bonus_total)}</small>` : ""}
         </div>
+        ${a.bonus && !a.unlimited ? `<p class="paynote gift">🎁 Testni ${a.bonus.threshold}% va undan yuqori natija bilan tugatsangiz, unga sarflangan pulning ${a.bonus.percent}% qismi hisobingizga qaytadi.</p>` : ""}
         <section class="module">
           <h2>Hisobni to‘ldirish</h2>
           <ol class="steps">

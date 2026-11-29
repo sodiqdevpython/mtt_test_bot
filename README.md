@@ -13,6 +13,15 @@ Backend — Django + Django REST Framework, baza — SQLite.
 - Narx va bepul savollar soni admin panelda o‘zgartiriladi: **Hisob-kitob sozlamalari**.
   (Bepul savollar soni faqat yangi qo‘shiladigan foydalanuvchilarga ta’sir qiladi.)
 
+## Bonus: yaxshi natija uchun pul qaytadi
+
+Test oxirigacha ishlanib, natija **80% va undan yuqori** bo‘lsa, shu testga sarflangan pulning **20% qismi** avtomatik foydalanuvchi hisobiga qaytariladi va natija sahifasida «Siz … so‘m ishlab oldingiz!» deb ko‘rsatiladi.
+
+- Faqat pullik savollar hisobga olinadi (bepul savollarga bonus yo‘q); bitta testga bonus bir marta beriladi.
+- «Mashq» rejimida natija birinchi urinishdagi to‘g‘ri javoblar bo‘yicha hisoblanadi.
+- Sozlamalar admin panelda, **Narx sozlamalari**: qaytariladigan ulush (0 — o‘chirilgan), eng kam natija, testdagi eng kam savollar soni (masalan 10 qo‘yilsa, kichik testlarga bonus berilmaydi).
+- Berilgan bonuslar **Test urinishlari** ro‘yxatidagi «Bonus» ustunida ko‘rinadi.
+
 ## Hisobni to‘ldirish qanday ishlaydi
 
 1. Foydalanuvchi ilovadagi **Hisob** bo‘limida karta raqam(lar)ini ko‘radi va pul o‘tkazadi.
@@ -39,6 +48,10 @@ Bitta foydalanuvchida bir vaqtda ko‘pi bilan 3 ta tekshirilmagan chek bo‘lis
 (bilish uchun u Telegramda `@userinfobot` ga yozsin). Bot unga darhol xabar yuborib ko‘radi:
 yetib bormasa, admin panel ogohlantiradi — u odam botga kirib `/start` bosishi kerak (Telegram botga o‘zi yozmagan
 odamga xabar yuborishga ruxsat bermaydi). Adminlikdan chiqarish: ro‘yxatda belgilab, «Tanlanganlarni adminlikdan chiqarish».
+
+## Yangilik yuborish
+
+Admin panelda **Yangilik yuborish → Qo‘shish**: matn yoziladi, «Kimga» tanlanadi va saqlanadi — bot xabarni tarqatadi (sekundiga ~20 ta). «Sinov: faqat to‘lov adminlariga» bilan avval ko‘rinishini tekshirib, keyin ro‘yxatda shu yangilikni belgilab «Shu xabarni HAMMAGA yuborish» amalini bosish mumkin. Ro‘yxatda nechta odamga yetib borgani ko‘rinadi (botni bloklaganlarga yetib bormaydi). Server qayta ishga tushib, yuborish to‘xtab qolsa — «To‘xtab qolgan yuborishni davom ettirish» amali qolgan joyidan davom ettiradi; yangilikni o‘chirish yuborishni to‘xtatadi.
 
 ## Hozir onlayn
 

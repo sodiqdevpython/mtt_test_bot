@@ -63,6 +63,9 @@ def welcome_text(user):
         if user.free_left:
             lines.append(f"🎁 Sizda {user.free_left} ta bepul savol bor — sinab ko‘rish uchun ayni muddao.")
         lines.append(f"1 ta savol — {billing.money(cfg.price)}.")
+        if cfg.bonus_percent:
+            lines.append(f"💰 Natijangiz {cfg.bonus_threshold}% va undan yuqori bo‘lsa, testga sarflangan pulning "
+                         f"{cfg.bonus_percent}% qismi hisobingizga qaytadi.")
         lines.append(f"Hisobni to‘ldirish uchun pastdagi «{BTN_TOPUP}» tugmasini bosing.")
     return "\n".join(lines)
 

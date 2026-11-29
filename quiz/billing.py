@@ -12,7 +12,7 @@ import uuid
 from django.conf import settings
 from django.core.files.base import ContentFile
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Sum
 from django.utils import timezone
 
 from . import tg
@@ -20,18 +20,52 @@ from .models import BillingSettings, Card, Payment, TelegramUser
 
 MAX_RECEIPT_BYTES = 8 * 1024 * 1024
 MAX_PENDING = 3            # bitta foydalanuvchining bir vaqtda tekshirilayotgan cheklari
-MIN_AMOUNT, MAX_AMOUNT = 500, 50_000_000
+MIN_AMOUNT, MAX_AMOUNT = 500, 1_000_000_000
 
 
 def money(n):
     return f"{n:,}".replace(",", " ") + " so‘m"
 
 
+def bonus_rule(cfg=None):
+    """Bonus qoidasi (ilovada ko'rsatish uchun) yoki None — bonus o'chirilgan."""
+    cfg = cfg or BillingSettings.get()
+    if not cfg.bonus_percent:
+        return None
+    return {"percent": cfg.bonus_percent, "threshold": cfg.bonus_threshold, "min_questions": cfg.bonus_min_questions}
+
+
 def account_payload(user):
     cfg = BillingSettings.get()
     return {"balance": user.balance, "free_left": user.free_left, "price": cfg.price,
             "unlimited": user.unlimited,
-            "can_answer": user.unlimited or user.free_left > 0 or user.balance >= cfg.price}
+            "can_answer": user.unlimited or user.free_left > 0 or user.balance >= cfg.price,
+            "bonus": bonus_rule(cfg)}
+
+
+def session_spent(session):
+    return session.items.aggregate(total=Sum("cost"))["total"] or 0
+
+
+def grant_bonus(session):
+    """Tugallangan test uchun bonusni hisoblaydi va foydalanuvchi hisobiga qo'shadi (bir marta).
+
+    Shart: test oxirigacha ishlangan, natija chegaradan (80%) past emas — shu testga sarflangan pulning
+    belgilangan ulushi (20%) qaytariladi. Tranzaksiya ichida, sessiya qulflangan holda chaqiriladi.
+    Qaytaradi: qo'shilgan summa (0 — bonus yo'q).
+    """
+    if session.bonus is not None or not session.is_complete:
+        return session.bonus or 0
+    cfg = BillingSettings.get()
+    amount = 0
+    if (cfg.bonus_percent and session.total >= cfg.bonus_min_questions
+            and session.percent >= cfg.bonus_threshold):
+        amount = session_spent(session) * cfg.bonus_percent // 100
+    session.bonus = amount
+    session.save(update_fields=["bonus"])
+    if amount:
+        TelegramUser.objects.filter(pk=session.user_id).update(balance=F("balance") + amount)
+    return amount
 
 
 def charge_question(user_id):

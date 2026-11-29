@@ -9,7 +9,7 @@ class TelegramUser(models.Model):
     language_code = models.CharField("Til", max_length=16, blank=True)
     is_blocked = models.BooleanField("Bloklangan", default=False)
     # --- hisob-kitob
-    balance = models.IntegerField("Balans (so‘m)", default=0)
+    balance = models.BigIntegerField("Balans (so‘m)", default=0)
     free_left = models.PositiveIntegerField("Qolgan bepul savollar", default=3)
     unlimited = models.BooleanField("Cheksiz (bepul) foydalanish", default=False,
                                     help_text="Belgilansa, bu foydalanuvchidan pul yechilmaydi")
@@ -143,6 +143,8 @@ class QuizSession(models.Model):
     correct_count = models.PositiveIntegerField("Birinchi urinishda to‘g‘ri", default=0)
     started_at = models.DateTimeField("Boshlangan", auto_now_add=True)
     finished_at = models.DateTimeField("Tugagan", null=True, blank=True)
+    # Yaxshi natija uchun qaytarilgan pul: None — hali hisoblanmagan (test tugamagan), 0 — bonus berilmagan
+    bonus = models.PositiveIntegerField("Bonus (qaytarilgan summa)", null=True, blank=True)
 
     class Meta:
         verbose_name = "Test urinishi"
@@ -198,6 +200,16 @@ class BillingSettings(models.Model):
     free_questions = models.PositiveIntegerField("Yangi foydalanuvchiga bepul savollar", default=3)
     note = models.TextField("To‘lov bo‘yicha qo‘shimcha ko‘rsatma", blank=True, default="",
                             help_text="Hisob sahifasida kartalar ustida ko‘rinadi (ixtiyoriy)")
+    # --- yaxshi natija uchun bonus: test oxirigacha ishlanib, natija chegaradan past bo'lmasa,
+    #     shu testga sarflangan pulning bir qismi hisobga qaytariladi
+    bonus_percent = models.PositiveIntegerField(
+        "Bonus: qaytariladigan ulush (%)", default=20,
+        help_text="Testga sarflangan pulning necha foizi qaytariladi. 0 — bonus o‘chirilgan")
+    bonus_threshold = models.PositiveIntegerField(
+        "Bonus: eng kam natija (%)", default=80, help_text="Natija shundan past bo‘lmasa bonus beriladi")
+    bonus_min_questions = models.PositiveIntegerField(
+        "Bonus: testdagi eng kam savollar soni", default=1,
+        help_text="Bundan kam savolli testlarga bonus berilmaydi (masalan 10). 1 — cheklov yo‘q")
 
     class Meta:
         verbose_name = "Narx sozlamalari"
@@ -243,7 +255,7 @@ class Payment(models.Model):
     receipt = models.ImageField("Chek rasmi", upload_to="receipts/%Y/%m")
     note = models.CharField("Foydalanuvchi izohi", max_length=255, blank=True)
     status = models.CharField("Holati", max_length=10, choices=STATUSES, default=PENDING, db_index=True)
-    amount = models.PositiveIntegerField("Hisobga qo‘shilgan summa (so‘m)", null=True, blank=True)
+    amount = models.PositiveBigIntegerField("Hisobga qo‘shilgan summa (so‘m)", null=True, blank=True)
     reject_reason = models.CharField("Rad etish sababi", max_length=255, blank=True)
     reviewed_by = models.ForeignKey(TelegramUser, verbose_name="Ko‘rib chiqqan admin", related_name="reviewed_payments",
                                     null=True, blank=True, on_delete=models.SET_NULL)
@@ -261,3 +273,31 @@ class Payment(models.Model):
 
     def __str__(self):
         return f"#{self.pk} {self.user} — {self.get_status_display()}"
+
+
+class Broadcast(models.Model):
+    """Yangilik: admin panelda yoziladi va bot orqali foydalanuvchilarga yuboriladi (quiz/broadcast.py)."""
+    ADMINS, ALL = "admins", "all"
+    AUDIENCES = [(ADMINS, "Sinov: faqat to‘lov adminlariga"), (ALL, "Hammaga (botdan foydalanganlarning barchasiga)")]
+    NEW, SENDING, DONE = "new", "sending", "done"
+    STATUSES = [(NEW, "Navbatda"), (SENDING, "Yuborilmoqda"), (DONE, "Yuborildi")]
+
+    text = models.TextField("Xabar matni", max_length=3500)
+    with_button = models.BooleanField("«Testni ochish» tugmasi bilan", default=True)
+    audience = models.CharField("Kimga", max_length=8, choices=AUDIENCES)
+    status = models.CharField("Holat", max_length=8, choices=STATUSES, default=NEW)
+    total = models.PositiveIntegerField("Qabul qiluvchilar", default=0)
+    sent = models.PositiveIntegerField("Yetib bordi", default=0)
+    failed = models.PositiveIntegerField("Yetib bormadi", default=0)
+    cursor = models.BigIntegerField(default=0, editable=False)  # oxirgi yuborilgan foydalanuvchi id si (davom ettirish uchun)
+    created_at = models.DateTimeField("Yaratilgan", auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)  # yuborish davom etayotganini bildiradi
+    finished_at = models.DateTimeField("Tugagan", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Yangilik"
+        verbose_name_plural = "Yangilik yuborish"
+        ordering = ["-id"]
+
+    def __str__(self):
+        return self.text[:60]
