@@ -19,6 +19,8 @@ class TelegramUser(models.Model):
                                              "bo‘lishi kerak.")
     created_at = models.DateTimeField("Qo‘shilgan", auto_now_add=True)
     last_seen = models.DateTimeField("Oxirgi faollik", null=True, blank=True)
+    # ilova (Web App) ochiq turganda har ~45 soniyada yangilanadi — "hozir onlayn"lar shundan hisoblanadi
+    web_seen = models.DateTimeField("Ilovada oxirgi marta", null=True, blank=True, db_index=True)
 
     class Meta:
         verbose_name = "Foydalanuvchi"

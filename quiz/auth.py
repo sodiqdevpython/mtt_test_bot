@@ -45,8 +45,14 @@ def parse_init_data(init_data, bot_token, max_age=None):
     return user if isinstance(user, dict) and isinstance(user.get("id"), int) else None
 
 
-def upsert_user(data):
-    """Telegram'dan kelgan ma'lumot bo'yicha foydalanuvchini yaratadi yoki yangilaydi."""
+WEB_SEEN_STEP = 30  # soniya: "ilovada oxirgi marta" vaqti bundan tez-tez yozilmaydi
+
+
+def upsert_user(data, web=False):
+    """Telegram'dan kelgan ma'lumot bo'yicha foydalanuvchini yaratadi yoki yangilaydi.
+
+    web=True — murojaat ilovadan (Web App) kelgan: "ilovada oxirgi marta" vaqti ham yangilanadi (onlaynlar hisobi).
+    """
     fields = {
         "first_name": (data.get("first_name") or "")[:128],
         "last_name": (data.get("last_name") or "")[:128],
@@ -57,6 +63,7 @@ def upsert_user(data):
     created = user is None
     if created:
         user = TelegramUser.objects.create(tg_id=data["id"], last_seen=timezone.now(),
+                                           web_seen=timezone.now() if web else None,
                                            free_left=BillingSettings.get().free_questions, **fields)
     if not created:
         changed = [k for k, v in fields.items() if getattr(user, k) != v]
@@ -66,6 +73,9 @@ def upsert_user(data):
         if user.last_seen is None or (now - user.last_seen).total_seconds() > 60:
             user.last_seen = now
             changed.append("last_seen")
+        if web and (user.web_seen is None or (now - user.web_seen).total_seconds() > WEB_SEEN_STEP):
+            user.web_seen = now
+            changed.append("web_seen")
         if changed:
             user.save(update_fields=changed)
     return user
@@ -89,7 +99,7 @@ class TelegramAuthentication(authentication.BaseAuthentication):
             data = {"id": settings.DEV_USER_ID, "first_name": "Sinov", "last_name": "foydalanuvchi"}
         if data is None:
             return None
-        user = upsert_user(data)
+        user = upsert_user(data, web=True)
         if user.is_blocked:
             raise exceptions.AuthenticationFailed("Sizga kirish taqiqlangan.")
         return (user, None)

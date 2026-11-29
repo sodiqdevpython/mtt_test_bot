@@ -14,7 +14,7 @@ from rest_framework.decorators import api_view, parser_classes
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 
-from . import billing, hard
+from . import billing, hard, presence
 from .models import (BillingSettings, Module, Payment, Question, QuestionExplanation, QuizSession,
                      SessionQuestion, Topic)
 from .serializers import AnswerSerializer, StartSessionSerializer
@@ -192,9 +192,17 @@ def home(request):
         "exam_mix": ({"title": exam_mix_title(), "count": exam["count"]}
                      if exam and len(exam["topics"]) > 1 else None),
         "account": billing.account_payload(user),
+        "online": presence.online_count() if user.is_admin else None,  # faqat to'lov adminlariga ko'rinadi
         "total": total,
         "resume": session_payload(active) if active else None,
     })
+
+
+@api_view(["GET"])
+def ping(request):
+    """Ilova ochiq turganda vaqti-vaqti bilan chaqiriladi: foydalanuvchi "onlayn" deb belgilanadi (auth ichida).
+    To'lov adminlariga hozir onlayn bo'lganlar soni qaytariladi."""
+    return Response({"online": presence.online_count()} if request.user.is_admin else {})
 
 
 @api_view(["POST"])

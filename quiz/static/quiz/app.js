@@ -10,6 +10,7 @@
   const qnav = document.getElementById("qnav");
   const TABS = ["home", "me", "wallet"];
   const DEFAULT_COUNT = 10; // boshlash oynasida tanlangan turadigan savollar soni
+  const PING_MS = 45000;    // ilova ochiq turganda serverga "onlayn" belgisi yuboriladigan oraliq
   const MONTHS = ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr"];
   const LETTERS = ["A", "B", "C", "D"];
   const FONT_STEPS = [1, 1.15, 1.3];
@@ -217,6 +218,7 @@
             <button class="fs-btn" data-act="font" aria-label="Harf o‘lchamini o‘zgartirish"><small>A</small>A</button>
           </span>
         </header>
+        ${h.online === null || h.online === undefined ? "" : `<p class="online-line"><i></i>Hozir onlayn: <b data-online>${h.online}</b> kishi</p>`}
         ${resume}
         ${(h.menus || []).map((g, i) => `
         <button class="hero exam" data-act="menu" data-menu="${i}">
@@ -942,4 +944,17 @@
   }
   window.__appStarted = true; // index.html dagi "ilova yuklanmadi" zaxira xabari endi kerak emas
   showHome();
+
+  // "Men shu yerdaman": ilova ochiq va ko'rinib turganda vaqti-vaqti bilan serverga bildiradi (onlaynlar hisobi).
+  // To'lov adminlariga javobda onlaynlar soni keladi — bosh sahifadagi ko'rsatkich yangilanadi.
+  function ping() {
+    if (document.visibilityState !== "visible") return;
+    api("ping/").then((r) => {
+      if (!r || r.online === undefined || r.online === null) return;
+      if (state.home) state.home.online = r.online;
+      document.querySelectorAll("[data-online]").forEach((el) => { el.textContent = r.online; });
+    }).catch(() => { /* muhim emas — keyingi safar yana urinadi */ });
+  }
+  setInterval(ping, PING_MS);
+  document.addEventListener("visibilitychange", ping);
 })();

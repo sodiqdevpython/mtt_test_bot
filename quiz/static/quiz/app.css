@@ -445,3 +445,8 @@ body.has-qnav #app { padding-bottom: calc(108px + env(safe-area-inset-bottom)); 
 :root[data-theme="dark"] .pill.wait { background: #3a2f17; }
 .paywall .btn { margin-top: 12px; }
 .paywall .sub { line-height: 1.5; }
+
+/* ------------------------------------------------ hozir onlayn (faqat to'lov adminlariga ko'rinadi) */
+.online-line { display: flex; align-items: center; gap: 8px; margin: -6px 2px 14px; padding: 10px 14px; border-radius: 12px; background: var(--ok-bg); color: var(--ok); font-weight: 650; font-size: .95rem; }
+.online-line i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--ok); }
+.online-line b { font-weight: 800; }

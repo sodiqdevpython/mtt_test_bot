@@ -40,6 +40,13 @@ Bitta foydalanuvchida bir vaqtda ko‘pi bilan 3 ta tekshirilmagan chek bo‘lis
 yetib bormasa, admin panel ogohlantiradi — u odam botga kirib `/start` bosishi kerak (Telegram botga o‘zi yozmagan
 odamga xabar yuborishga ruxsat bermaydi). Adminlikdan chiqarish: ro‘yxatda belgilab, «Tanlanganlarni adminlikdan chiqarish».
 
+## Hozir onlayn
+
+Ilova (Web App) ochiq va ko‘rinib turganda har 45 soniyada serverga belgi yuboradi; oxirgi 2 daqiqada ko‘ringanlar «onlayn» hisoblanadi (bot chatiga yozish hisobga kirmaydi). Son ko‘rinadigan joylar:
+
+- **Admin panel** — har bir sahifaning tepasida «🟢 Hozir onlayn: N»; **Foydalanuvchilar** ro‘yxatida «Onlayn» ustuni va «Hozir onlayn» filtri (kimlar ekanini ko‘rish uchun).
+- **Ilova** — faqat to‘lov adminlariga bosh sahifada «Hozir onlayn: N kishi». Oddiy foydalanuvchilarga ko‘rinmaydi.
+
 ## Botdagi menyu
 
 Chatning pastida doim menyu turadi:

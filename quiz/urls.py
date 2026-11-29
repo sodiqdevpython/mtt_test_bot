@@ -5,6 +5,7 @@ from . import views
 urlpatterns = [
     path("", views.index, name="index"),
     path("api/home/", views.home),
+    path("api/ping/", views.ping),
     path("api/sessions/", views.start_session),
     path("api/sessions/<int:pk>/", views.session_detail),
     path("api/sessions/<int:pk>/q/<int:index>/", views.question),

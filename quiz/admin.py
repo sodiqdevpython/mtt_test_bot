@@ -2,9 +2,10 @@ from django import forms
 from django.contrib import admin, messages
 from django.urls import reverse
 from django.db.models import Count, Q
+from django.utils import timezone
 from django.utils.html import format_html
 
-from . import billing, tg
+from . import billing, presence, tg
 from .models import (BillingSettings, Card, Module, Payment, PaymentAdminProfile, Question,
                      QuestionExplanation, QuizSession, SessionQuestion, TelegramUser, Topic)
 
@@ -41,14 +42,27 @@ class SessionInline(ReadOnlyInline):
         return f"{obj.percent}%" if obj.position else "—"
 
 
+class OnlineFilter(admin.SimpleListFilter):
+    title = "onlayn"
+    parameter_name = "online"
+
+    def lookups(self, request, model_admin):
+        return [("1", "Hozir onlayn (ilova ochiq)")]
+
+    def queryset(self, request, queryset):
+        if self.value() == "1":
+            return queryset.filter(pk__in=presence.online_users().values("pk"))
+        return queryset
+
+
 @admin.register(TelegramUser)
 class TelegramUserAdmin(admin.ModelAdmin):
-    list_display = ("full_name", "username_link", "tg_id", "balance_col", "free_left", "paid_total",
+    list_display = ("full_name", "username_link", "tg_id", "online", "balance_col", "free_left", "paid_total",
                     "answered", "accuracy", "last_seen", "is_admin", "is_blocked")
-    list_filter = ("is_admin", "unlimited", "is_blocked", "created_at", "last_seen")
+    list_filter = (OnlineFilter, "is_admin", "unlimited", "is_blocked", "created_at", "last_seen")
     search_fields = ("first_name", "last_name", "username", "tg_id")
     readonly_fields = ("tg_id", "first_name", "last_name", "username", "language_code",
-                       "created_at", "last_seen")
+                       "created_at", "last_seen", "web_seen")
     fieldsets = (
         (None, {"fields": readonly_fields}),
         ("Hisob", {"fields": ("balance", "free_left", "unlimited")}),
@@ -66,6 +80,10 @@ class TelegramUserAdmin(admin.ModelAdmin):
             _answered=Count("sessions__items", filter=Q(sessions__items__answered=True)),
             _correct=Count("sessions__items", filter=Q(sessions__items__first_try_correct=True)),
         )
+
+    @admin.display(description="Onlayn", boolean=True, ordering="web_seen")
+    def online(self, obj):
+        return bool(obj.web_seen and obj.web_seen >= timezone.now() - presence.ONLINE_WINDOW)
 
     @admin.display(description="Balans", ordering="balance")
     def balance_col(self, obj):
@@ -375,3 +393,19 @@ class PaymentAdmin(admin.ModelAdmin):
         elif obj.status == Payment.REJECTED:
             billing.reject_payment(obj.pk, reason=obj.reject_reason)
             messages.warning(request, "Chek rad etildi, foydalanuvchiga xabar yuborildi.")
+
+
+# ------------------------------------------------------------------ hozir onlayn
+
+_each_context = admin.site.each_context
+
+
+def _each_context_with_online(request):
+    """Admin panelning har bir sahifasi tepasida: ilovani hozir ochib turganlar soni (faqat kirgan xodimlarga)."""
+    context = _each_context(request)
+    if request.user.is_active and request.user.is_staff:
+        context["site_header"] = f"{admin.site.site_header} · 🟢 Hozir onlayn: {presence.online_count()}"
+    return context
+
+
+admin.site.each_context = _each_context_with_online
