@@ -297,8 +297,16 @@ class Broadcast(models.Model):
     NEW, SENDING, DONE = "new", "sending", "done"
     STATUSES = [(NEW, "Navbatda"), (SENDING, "Yuborilmoqda"), (DONE, "Yuborildi")]
 
-    text = models.TextField("Xabar matni", max_length=3500)
-    with_button = models.BooleanField("«Testni ochish» tugmasi bilan", default=True)
+    # Xabar ostidagi tugma (ixtiyoriy): botdagi menyulardan biri
+    NO_BUTTON, BTN_TEST, BTN_TOPUP, BTN_BALANCE, BTN_PROMO = "", "test", "topup", "balance", "promo"
+    BUTTONS = [(NO_BUTTON, "Tugmasiz"),
+               (BTN_TEST, "📝 Testni ochish (ilovani ochadi)"),
+               (BTN_TOPUP, "💳 Hisobni to‘ldirish (kartalar va chek yuborish ko‘rsatmasi)"),
+               (BTN_BALANCE, "💰 Balansim"),
+               (BTN_PROMO, "🎁 Promokod")]
+
+    text = models.TextField("Xabar matni", max_length=3500, blank=True)
+    button = models.CharField("Xabar ostidagi tugma", max_length=8, choices=BUTTONS, blank=True, default="")
     audience = models.CharField("Kimga", max_length=8, choices=AUDIENCES)
     status = models.CharField("Holat", max_length=8, choices=STATUSES, default=NEW)
     total = models.PositiveIntegerField("Qabul qiluvchilar", default=0)
@@ -315,7 +323,27 @@ class Broadcast(models.Model):
         ordering = ["-id"]
 
     def __str__(self):
-        return self.text[:60]
+        return self.text[:60] or f"Yangilik #{self.pk}"
+
+
+class BroadcastMedia(models.Model):
+    """Yangilikka biriktirilgan rasm yoki video (1–10 ta). Bir nechta bo'lsa albom bo'lib ketadi."""
+    PHOTO, VIDEO = "photo", "video"
+    KINDS = [(PHOTO, "Rasm"), (VIDEO, "Video")]
+
+    broadcast = models.ForeignKey(Broadcast, related_name="media", on_delete=models.CASCADE)
+    file = models.FileField("Rasm yoki video", upload_to="broadcast/%Y/%m")
+    kind = models.CharField("Turi", max_length=8, choices=KINDS, editable=False)
+    # Telegram fayl identifikatori: birinchi yuborishda olinadi, keyingi qabul qiluvchilarga fayl qayta yuklanmaydi
+    file_id = models.CharField(max_length=255, blank=True, editable=False)
+
+    class Meta:
+        verbose_name = "Rasm / video"
+        verbose_name_plural = "Rasm va videolar (ixtiyoriy, 10 tagacha)"
+        ordering = ["id"]
+
+    def __str__(self):
+        return self.file.name.rsplit("/", 1)[-1]
 
 
 class TopupVisit(models.Model):

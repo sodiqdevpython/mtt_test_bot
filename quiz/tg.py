@@ -20,7 +20,7 @@ def api(method, http_timeout=20, files=None, **params):
     try:
         if files:  # fayl yuborilganda parametrlar form-data sifatida ketadi
             import json
-            data = {k: (json.dumps(v) if isinstance(v, (dict, list)) else v) for k, v in params.items()}
+            data = {k: (json.dumps(v) if isinstance(v, (dict, list, bool)) else v) for k, v in params.items()}
             r = requests.post(url, data=data, files=files, timeout=http_timeout)
         else:
             r = requests.post(url, json=params, timeout=http_timeout)

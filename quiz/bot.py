@@ -245,6 +245,16 @@ def handle_callback(cq):
         tg.safe("answerCallbackQuery", callback_query_id=cq["id"])
         ask_promo(cq["from"]["id"])
         return
+    if data.startswith("menu:"):  # yangilik xabari ostidagi tugma: botdagi o'sha menyu ochiladi
+        tg.safe("answerCallbackQuery", callback_query_id=cq["id"])
+        user = upsert_user(cq["from"])
+        if user.is_blocked:
+            return
+        chat_id = cq["from"]["id"]
+        action = {"topup": send_topup, "balance": send_balance, "promo": send_referral}.get(data[5:])
+        if action:
+            action(user, chat_id)
+        return
     m = re.fullmatch(r"pay:(ok|no):(\d+)", data)
     admin = TelegramUser.objects.filter(tg_id=cq["from"]["id"], is_admin=True, is_blocked=False).first()
     if not m or admin is None:

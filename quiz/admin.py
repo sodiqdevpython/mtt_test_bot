@@ -7,7 +7,7 @@ from django.utils import timezone
 from django.utils.html import format_html
 
 from . import billing, broadcast, presence, tg
-from .models import (BillingSettings, Broadcast, Card, Module, Payment, PaymentAdminProfile, Question,
+from .models import (BillingSettings, Broadcast, BroadcastMedia, Card, Module, Payment, PaymentAdminProfile, Question,
                      QuestionExplanation, QuizSession, SessionQuestion, TelegramUser, Topic, TopupVisit)
 
 
@@ -475,23 +475,74 @@ class BroadcastForm(forms.ModelForm):
 
     class Meta:
         model = Broadcast
-        fields = ("text", "with_button", "audience")
+        fields = ("text", "button", "audience")
         widgets = {"text": forms.Textarea(attrs={"rows": 12, "cols": 80})}
-        help_texts = {"text": "Oddiy matn (emoji mumkin). Foydalanuvchiga aynan shu ko‘rinishda boradi."}
+        help_texts = {
+            "text": "Oddiy matn (emoji mumkin). Foydalanuvchiga aynan shu ko‘rinishda boradi. "
+                    "Rasm/video biriktirilsa, matnsiz ham yuborish mumkin.",
+            "button": "Ixtiyoriy. Tanlansa, xabarning eng tagida shu tugma turadi va bosilganda botdagi o‘sha menyu ochiladi.",
+        }
+
+    def clean(self):
+        data = super().clean()
+        if data.get("button") and not (data.get("text") or "").strip():
+            self.add_error("text", "Tugma tanlangan bo‘lsa, matn ham yozilishi kerak.")
+        return data
+
+
+class BroadcastMediaFormSet(forms.BaseInlineFormSet):
+    def clean(self):
+        super().clean()
+        files = [f.cleaned_data["file"] for f in self.forms
+                 if getattr(f, "cleaned_data", None) and f.cleaned_data.get("file") and not f.cleaned_data.get("DELETE")]
+        for f in files:
+            kind = broadcast.media_kind(f.name)
+            if kind is None:
+                raise forms.ValidationError(f"«{f.name}»: faqat rasm (jpg, png, webp) yoki video (mp4, mov) yuborish mumkin.")
+            limit = broadcast.MAX_PHOTO_BYTES if kind == BroadcastMedia.PHOTO else broadcast.MAX_VIDEO_BYTES
+            if f.size > limit:
+                raise forms.ValidationError(f"«{f.name}» juda katta: {'rasm' if kind == BroadcastMedia.PHOTO else 'video'} "
+                                            f"{limit // (1024 * 1024)} MB dan oshmasligi kerak.")
+        if len(files) > broadcast.MAX_MEDIA:
+            raise forms.ValidationError(f"Ko‘pi bilan {broadcast.MAX_MEDIA} ta rasm/video biriktirish mumkin.")
+        if not files and not (self.instance.text or "").strip():
+            raise forms.ValidationError("Xabar matnini yozing yoki kamida bitta rasm/video biriktiring.")
+
+
+class BroadcastMediaInline(admin.TabularInline):
+    model = BroadcastMedia
+    formset = BroadcastMediaFormSet
+    fields = ("file",)
+    extra = 3
+    max_num = 10
+
+    def has_change_permission(self, request, obj=None):
+        return obj is None  # yuborilgandan keyin o'zgartirilmaydi
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def has_add_permission(self, request, obj=None):
+        return obj is None
+
+    def get_extra(self, request, obj=None, **kwargs):
+        return 3 if obj is None else 0
 
 
 @admin.register(Broadcast)
 class BroadcastAdmin(admin.ModelAdmin):
-    """Yangilik yozib, bot orqali foydalanuvchilarga yuborish. "Qo'shish" → matn → kimga → Saqlash."""
+    """Yangilik yozib, bot orqali foydalanuvchilarga yuborish. "Qo'shish" → matn (va/yoki rasm, video) →
+    tugma (ixtiyoriy) → kimga → Saqlash."""
     form = BroadcastForm
-    list_display = ("short", "audience", "status", "progress", "created_at", "finished_at")
+    inlines = [BroadcastMediaInline]
+    list_display = ("short", "media_count", "button", "audience", "status", "progress", "created_at", "finished_at")
     list_filter = ("status", "audience")
     actions = ["send_to_all", "resume"]
 
     def get_fields(self, request, obj=None):
         if obj is None:
-            return ("text", "with_button", "audience")
-        return ("text", "with_button", "audience", "status", "progress", "created_at", "finished_at")
+            return ("text", "button", "audience")
+        return ("text", "button", "audience", "status", "progress", "created_at", "finished_at")
 
     def get_readonly_fields(self, request, obj=None):
         return () if obj is None else ("status", "progress", "created_at", "finished_at")
@@ -501,7 +552,11 @@ class BroadcastAdmin(admin.ModelAdmin):
 
     @admin.display(description="Xabar")
     def short(self, obj):
-        return obj.text[:70]
+        return obj.text[:70] or "(matnsiz)"
+
+    @admin.display(description="Rasm/video")
+    def media_count(self, obj):
+        return obj.media.count() or "—"
 
     @admin.display(description="Yetib bordi")
     def progress(self, obj):
@@ -511,16 +566,26 @@ class BroadcastAdmin(admin.ModelAdmin):
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
         count = broadcast.recipients(obj).count()
+        # rasm/videolar (inline) shu so'rov ichida keyinroq saqlanadi; yuborish hammasi saqlangach boshlanadi
         transaction.on_commit(lambda: broadcast.start(obj.pk))
         messages.success(request, f"Yangilik {count} kishiga yuborilmoqda. Holatini shu ro‘yxatda ko‘rasiz "
                                   "(sahifani yangilang).")
+
+    def save_formset(self, request, form, formset, change):
+        for item in formset.save(commit=False):
+            if isinstance(item, BroadcastMedia):
+                item.kind = broadcast.media_kind(item.file.name) or BroadcastMedia.PHOTO
+            item.save()
+        formset.save_m2m()
 
     @admin.action(description="Shu xabarni HAMMAGA yuborish (sinovdan keyin)")
     def send_to_all(self, request, queryset):
         if queryset.count() != 1:
             return self.message_user(request, "Bitta yangilikni tanlang.", messages.ERROR)
         src = queryset.get()
-        copy = Broadcast.objects.create(text=src.text, with_button=src.with_button, audience=Broadcast.ALL)
+        copy = Broadcast.objects.create(text=src.text, button=src.button, audience=Broadcast.ALL)
+        for m in src.media.all():  # fayl va Telegram identifikatori bilan birga (qayta yuklanmaydi)
+            BroadcastMedia.objects.create(broadcast=copy, file=m.file.name, kind=m.kind, file_id=m.file_id)
         transaction.on_commit(lambda: broadcast.start(copy.pk))
         self.message_user(request, f"Yangilik {broadcast.recipients(copy).count()} kishiga yuborilmoqda.")
 

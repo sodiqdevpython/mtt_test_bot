@@ -65,7 +65,24 @@ Admin panelda **Hisobni to‘ldirishga kirganlar**: foydalanuvchi, aloqa (userna
 
 ## Yangilik yuborish
 
-Admin panelda **Yangilik yuborish → Qo‘shish**: matn yoziladi, «Kimga» tanlanadi va saqlanadi — bot xabarni tarqatadi (sekundiga ~20 ta). «Sinov: faqat to‘lov adminlariga» bilan avval ko‘rinishini tekshirib, keyin ro‘yxatda shu yangilikni belgilab «Shu xabarni HAMMAGA yuborish» amalini bosish mumkin. Ro‘yxatda nechta odamga yetib borgani ko‘rinadi (botni bloklaganlarga yetib bormaydi). Server qayta ishga tushib, yuborish to‘xtab qolsa — «To‘xtab qolgan yuborishni davom ettirish» amali qolgan joyidan davom ettiradi; yangilikni o‘chirish yuborishni to‘xtatadi.
+Admin panelda **Yangilik yuborish → Qo‘shish**:
+
+1. **Matn** (ixtiyoriy, agar rasm/video bo‘lsa) — oddiy matn, emoji mumkin.
+2. **Rasm va videolar** (ixtiyoriy) — 10 tagacha: rasm (jpg, png, webp; 10 MB gacha), video (mp4, mov; 20 MB gacha).
+   Bitta bo‘lsa — matn uning tagida izoh bo‘lib ketadi; bir nechta bo‘lsa — albom.
+3. **Xabar ostidagi tugma** (ixtiyoriy) — «Testni ochish», «Hisobni to‘ldirish», «Balansim» yoki «Promokod».
+   Bosilganda botdagi o‘sha menyu ochiladi (masalan, «Hisobni to‘ldirish» — kartalar va chek yuborish ko‘rsatmasi).
+4. **Kimga** — «Sinov: faqat to‘lov adminlariga» yoki «Hammaga». Saqlash bosilishi bilan yuboriladi (sekundiga ~20 ta).
+
+Qanday ko‘rinishda boradi: matn → bitta xabar; 1 ta rasm/video → media + izoh + tugma; albom → matn qisqa va tugmasiz
+bo‘lsa albom izohida, aks holda albomdan keyin alohida matnli xabar va uning ostida tugma (Telegram albomga tugma
+qo‘yishga ruxsat bermaydi; izoh 1024 belgidan uzun bo‘lsa ham matn alohida ketadi). Fayl Telegramga bir marta yuklanadi,
+qolganlarga qayta yuklanmaydi.
+
+Avval «Sinov» bilan ko‘rinishini tekshirib, keyin ro‘yxatda shu yangilikni belgilab «Shu xabarni HAMMAGA yuborish» amalini
+bosish mumkin. Ro‘yxatda nechta odamga yetib borgani ko‘rinadi (botni bloklaganlarga yetib bormaydi). Server qayta ishga
+tushib, yuborish to‘xtab qolsa — «To‘xtab qolgan yuborishni davom ettirish» amali qolgan joyidan davom ettiradi;
+yangilikni o‘chirish yuborishni to‘xtatadi.
 
 ## Hozir onlayn
 
