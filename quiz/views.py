@@ -16,7 +16,7 @@ from rest_framework.response import Response
 
 from . import billing
 from .models import (BillingSettings, Module, Payment, Question, QuestionExplanation, QuizSession,
-                     SessionQuestion, TelegramUser, Topic)
+                     SessionQuestion, Topic)
 from .serializers import AnswerSerializer, StartSessionSerializer
 
 STATIC_DIR = Path(__file__).resolve().parent / "static" / "quiz"
@@ -318,11 +318,7 @@ def result(request, pk):
     })
 
 
-# ------------------------------------------------------------------ natijalar va reyting
-
-PERIODS = ("day", "week", "month", "all")
-TOP_N = 50
-
+# ------------------------------------------------------------------ natijalar
 
 def period_start(period):
     """Davr boshi (Toshkent vaqti bilan): bugun 00:00, shu hafta dushanbasi, shu oyning 1-kuni."""
@@ -335,40 +331,6 @@ def period_start(period):
     if period == "month":
         return day.replace(day=1)
     return None
-
-
-def answered_items(start=None):
-    qs = SessionQuestion.objects.filter(answered=True)
-    return qs.filter(answered_at__gte=start) if start else qs
-
-
-@api_view(["GET"])
-def leaderboard(request):
-    """Foydalanuvchilar reytingi: tanlangan davrda nechta savolga javob bergani bo'yicha."""
-    period = request.query_params.get("period", "week")
-    if period not in PERIODS:
-        period = "week"
-    rows = list(answered_items(period_start(period))
-                .filter(session__user__is_blocked=False)
-                .values("session__user")
-                .annotate(answered=Count("id"), correct=Count("id", filter=Q(first_try_correct=True)))
-                .order_by("-answered", "-correct", "session__user"))
-    names = {u.id: u.display_name for u in
-             TelegramUser.objects.filter(id__in=[r["session__user"] for r in rows])}
-
-    def entry(rank, r):
-        uid = r["session__user"]
-        return {"rank": rank, "name": names.get(uid) or "Foydalanuvchi", "answered": r["answered"],
-                "correct": r["correct"], "percent": round(100 * r["correct"] / r["answered"]),
-                "me": uid == request.user.id}
-
-    ranked = [entry(i, r) for i, r in enumerate(rows, 1)]
-    return Response({
-        "period": period,
-        "users": len(ranked),
-        "top": ranked[:TOP_N],
-        "me": next((e for e in ranked if e["me"]), None),
-    })
 
 
 @api_view(["GET"])

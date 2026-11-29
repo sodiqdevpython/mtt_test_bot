@@ -10,7 +10,6 @@ urlpatterns = [
     path("api/sessions/<int:pk>/q/<int:index>/", views.question),
     path("api/sessions/<int:pk>/answer/", views.answer),
     path("api/sessions/<int:pk>/result/", views.result),
-    path("api/leaderboard/", views.leaderboard),
     path("api/me/", views.my_stats),
     path("api/account/", views.account),
     path("api/payments/", views.create_payment),

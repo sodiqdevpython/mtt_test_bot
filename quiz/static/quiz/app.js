@@ -8,8 +8,7 @@
   const toastEl = document.getElementById("toast");
   const tabbar = document.getElementById("tabbar");
   const qnav = document.getElementById("qnav");
-  const TABS = ["home", "rank", "me", "wallet"];
-  const PERIODS = [["day", "Bugun"], ["week", "Hafta"], ["month", "Oy"]];
+  const TABS = ["home", "me", "wallet"];
   const MONTHS = ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr"];
   const LETTERS = ["A", "B", "C", "D"];
   const FONT_STEPS = [1, 1.15, 1.3];
@@ -26,7 +25,7 @@
   };
 
   const state = { home: null, session: null, question: null, last: null, busy: false, screen: "", sheet: null,
-    rank: null, me: null, period: "week", account: null, wallet: null };
+    me: null, account: null, wallet: null };
 
   // ------------------------------------------------------------ yordamchilar
   const store = {
@@ -235,53 +234,7 @@
       </div>`;
   }
 
-  // ------------------------------------------------------------ reyting
   const level = (p) => (p >= 85 ? "" : p >= 60 ? " mid" : " low");
-
-  async function showRank(period) {
-    if (period && period !== state.period) {
-      state.period = period;
-      store.set("period", period);
-      state.rank = null;
-    }
-    setScreen("rank");
-    renderRank();
-    window.scrollTo(0, 0);
-    let r;
-    try { r = await api("leaderboard/?period=" + state.period); } catch (e) { return fail(e, () => showRank()); }
-    if (state.screen !== "rank" || r.period !== state.period) return;
-    state.rank = r;
-    renderRank();
-  }
-
-  function rankRow(e) {
-    return `
-      <div class="rrow${e.me ? " me" : ""}">
-        <span class="rk${e.rank <= 3 ? " r" + e.rank : ""}">${e.rank}</span>
-        <span class="t">${esc(e.name)}${e.me ? " <em>(siz)</em>" : ""}<small>${e.percent}% to‘g‘ri</small></span>
-        <span class="num"><b>${e.answered}</b><small>savol</small></span>
-      </div>`;
-  }
-
-  function renderRank() {
-    const r = state.rank;
-    const seg = PERIODS.map(([k, label]) =>
-      `<button data-act="period" data-period="${k}" aria-pressed="${k === state.period}">${label}</button>`).join("");
-    let body;
-    if (!r) body = '<div class="loading small"><span class="spinner"></span></div>';
-    else if (!r.top.length) body = '<p class="empty">Bu davrda hali hech kim test ishlamadi.<br>Birinchi bo‘ling!</p>';
-    else {
-      const outside = r.me && r.me.rank > r.top.length;
-      body = `<div class="list">${r.top.map(rankRow).join("")}${outside ? '<div class="gap">···</div>' + rankRow(r.me) : ""}</div>`
-        + (r.me ? "" : '<p class="empty">Siz bu davrda hali test ishlamadingiz.</p>');
-    }
-    app.innerHTML = `
-      <div class="screen">
-        <header class="top"><div><h1>Reyting</h1><p>Eng ko‘p savol ishlaganlar</p></div></header>
-        <div class="seg">${seg}</div>
-        ${body}
-      </div>`;
-  }
 
   // ------------------------------------------------------------ mening natijalarim
   function fmtDate(iso) {
@@ -689,8 +642,7 @@
     let r;
     try { r = await api(`sessions/${state.session.id}/result/`); } catch (e) { fail(e); return showHome(); }
     if (state.screen !== "result") return;
-    state.home = null; // bosh sahifa va reyting yangilansin
-    state.rank = null;
+    state.home = null; // bosh sahifa yangilansin
 
     const p = r.percent;
     const level = p >= 85 ? "" : p >= 60 ? "mid" : "low";
@@ -904,7 +856,6 @@
     } else if (act === "exit") exitQuiz();
     else if (act === "home") showHome();
     else if (act === "again") again();
-    else if (act === "period") showRank(el.dataset.period);
     else if (act === "retry" && state.retry) state.retry();
   });
 
@@ -918,8 +869,7 @@
   tabbar.addEventListener("click", (e) => {
     const b = e.target.closest("[data-tab]");
     if (!b || state.busy) return;
-    if (b.dataset.tab === "rank") showRank();
-    else if (b.dataset.tab === "me") showMe();
+    if (b.dataset.tab === "me") showMe();
     else if (b.dataset.tab === "wallet") showWallet();
     else showHome();
   });
@@ -982,7 +932,6 @@
   // ------------------------------------------------------------ ishga tushirish
   applyFont(clamp(parseInt(store.get("font", "0"), 10) || 0, 0, FONT_STEPS.length - 1));
   applyTheme();
-  state.period = PERIODS.some(([k]) => k === store.get("period", "week")) ? store.get("period", "week") : "week";
   if (tg) {
     try {
       tg.ready();

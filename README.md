@@ -45,7 +45,8 @@ keyin admin panelda uning profilida «To‘lov admini» belgilanadi.
 - **Aralash test** — barcha mavzulardan.
 - **Mavzular** — modullar bo‘yicha ma’ruza savollari (izohlari bilan).
 - Rejimlar: **Mashq** (to‘g‘ri topilmaguncha davom etadi) va **Imtihon** (har savolga bitta urinish).
-- Reyting (kun / hafta / oy) va «Natijalarim».
+- «Natijalarim» — har kim faqat o‘z natijalarini ko‘radi. Reyting yo‘q: oddiy foydalanuvchilar bir-birini ko‘rmaydi
+  (barcha foydalanuvchilar faqat admin panelda ko‘rinadi).
 
 ## Ishga tushirish
 
