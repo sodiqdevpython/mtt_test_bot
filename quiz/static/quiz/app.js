@@ -196,6 +196,13 @@
         <span class="tx"><b>${esc(h.exam_mix.title)}</b><small>Oylar aralash · ${h.exam_mix.count} ta savol</small></span>
         ${ICON.chev}
       </button>` : "";
+    // Asosiy tugma: eng tepada, kattaroq — imtihonda tushgan savollardan test (oylar aralashi) boshlaydi
+    const main = `
+      <button class="hero main" data-act="main">
+        <span class="ico">${ICON.play}</span>
+        <span class="tx"><b>Test ishlash</b><small>${sets.length ? "Imtihonda tushgan savollardan" : "Barcha mavzulardan aralash"}</small></span>
+        ${ICON.chev}
+      </button>`;
     const modules = h.modules.map((m) => `
       <section class="module">
         <h2><small>${m.number}-modul</small>${esc(m.title)}</h2>
@@ -217,6 +224,7 @@
             <button class="fs-btn" data-act="font" aria-label="Harf o‘lchamini o‘zgartirish"><small>A</small>A</button>
           </span>
         </header>
+        ${main}
         ${resume}
         ${(h.menus || []).map((g, i) => `
         <button class="hero exam" data-act="menu" data-menu="${i}">
@@ -845,6 +853,12 @@
       if (group.topics.length === 1) openSheet(group.topics[0]); else openChooser(group);
     } else if (act === "mixed") openSheet(null);
     else if (act === "exammix") openSheet(null, "exam");
+    else if (act === "main") { // "Test ishlash": oylar aralashi; bitta to'plam bo'lsa — o'sha; bo'lmasa umumiy aralash
+      const sets = state.home.exam ? state.home.exam.topics : [];
+      if (state.home.exam_mix) openSheet(null, "exam");
+      else if (sets.length) openSheet(sets[sets.length - 1]);
+      else openSheet(null);
+    }
     else if (act === "wallet") showWallet();
     else if (act === "copy") copyText(el.dataset.copy, el);
     else if (act === "send-receipt") sendReceipt(el);

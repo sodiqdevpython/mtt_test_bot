@@ -92,6 +92,8 @@ class Question(models.Model):
     wrong2 = models.TextField("Xato javob 2")
     wrong3 = models.TextField("Xato javob 3", blank=True)  # bo'sh bo'lsa — savolda 3 ta variant
     is_active = models.BooleanField("Faol", default=True)
+    is_hard = models.BooleanField("Qiyin savol", default=False, db_index=True,
+                                  help_text="Oylik testlarda har bir testning 20% qismi qiyin savollardan olinadi")
 
     class Meta:
         verbose_name = "Savol"

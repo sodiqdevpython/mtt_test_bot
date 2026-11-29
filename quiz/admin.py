@@ -281,8 +281,9 @@ class HasExplanationFilter(admin.SimpleListFilter):
 
 @admin.register(Question)
 class QuestionAdmin(admin.ModelAdmin):
-    list_display = ("short_text", "topic", "has_explanation", "is_active")
-    list_filter = ("is_active", HasExplanationFilter, "topic__module", "topic")
+    list_display = ("short_text", "topic", "has_explanation", "is_hard", "is_active")
+    list_filter = ("is_hard", "is_active", HasExplanationFilter, "topic__module", "topic")
+    list_editable = ("is_hard",)
     inlines = [ExplanationInline]
     search_fields = ("text", "correct", "wrong1", "wrong2", "wrong3")
     list_select_related = ("topic",)

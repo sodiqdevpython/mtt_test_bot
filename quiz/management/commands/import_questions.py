@@ -15,6 +15,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from openpyxl import load_workbook
 
+from quiz import hard
 from quiz.models import Module, Question, QuestionExplanation, Topic
 from quiz.topic_titles import MODULE_DISPLAY, MODULES, TOPICS
 
@@ -94,6 +95,9 @@ class Command(BaseCommand):
             total_new += len(new)
             total_expl += expl
             self.stdout.write(f"{code:>5}  +{len(new):<4} savol, izoh +{expl:<4} (jami {topic.questions.count()})  {topic.title}")
+
+        for topic, n_hard, total in hard.mark_missing():  # yangi oylik to'plamda qiyin savollar belgilanadi
+            self.stdout.write(f"{topic.code:>5}  qiyin savollar belgilandi: {n_hard} / {total}")
 
         self.stdout.write(self.style.SUCCESS(
             f"Tayyor: {total_new} ta yangi savol, {total_expl} ta izoh yangilandi. Bazada jami "

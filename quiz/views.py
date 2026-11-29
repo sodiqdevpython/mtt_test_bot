@@ -14,7 +14,7 @@ from rest_framework.decorators import api_view, parser_classes
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 
-from . import billing
+from . import billing, hard
 from .models import (BillingSettings, Module, Payment, Question, QuestionExplanation, QuizSession,
                      SessionQuestion, Topic)
 from .serializers import AnswerSerializer, StartSessionSerializer
@@ -105,28 +105,38 @@ def pick_mixed(n, exam_only=False):
     Bir xil savol bir nechta to'plamda bo'lishi mumkin (masalan, "Nozima" qismlari boshqa to'plamlarni
     takrorlaydi) — aralash testga har bir savol matni faqat bir marta tushadi.
     """
-    by_topic, seen = defaultdict(list), set()
+    # Oylar aralashida savollar ikki guruhga ajraladi: qiyin va oddiy (testning HARD_PERCENT foizi qiyinlardan)
+    groups, seen = {True: defaultdict(list), False: defaultdict(list)}, set()
     pool = Question.objects.filter(is_active=True, topic__is_active=True)
     if exam_only:
         pool = pool.filter(topic__module__display=Module.BUTTONS)
-    rows = pool.order_by("topic__module__number", "topic__order", "id").values_list("id", "topic_id", "text")
-    for qid, tid, text in rows:
+    rows = (pool.order_by("topic__module__number", "topic__order", "id")
+            .values_list("id", "topic_id", "text", "is_hard"))
+    for qid, tid, text, is_hard in rows:
         key = "".join(ch for ch in text.lower() if ch.isalnum())
         if key in seen:
             continue
         seen.add(key)
-        by_topic[tid].append(qid)
-    for ids in by_topic.values():
-        random.shuffle(ids)
-    topics, chosen = list(by_topic), []
-    while len(chosen) < n and topics:
-        random.shuffle(topics)
-        for t in list(topics):
-            if len(chosen) >= n:
-                break
-            chosen.append(by_topic[t].pop())
-            if not by_topic[t]:
-                topics.remove(t)
+        groups[bool(is_hard and exam_only)][tid].append(qid)
+
+    def draw(by_topic, k):
+        """Mavzular bo'yicha imkon qadar teng taqsimlab k ta savol oladi (olinganlar ro'yxatdan chiqariladi)."""
+        for ids in by_topic.values():
+            random.shuffle(ids)
+        topics, out = [t for t in by_topic if by_topic[t]], []
+        while len(out) < k and topics:
+            random.shuffle(topics)
+            for t in list(topics):
+                if len(out) >= k:
+                    break
+                out.append(by_topic[t].pop())
+                if not by_topic[t]:
+                    topics.remove(t)
+        return out
+
+    chosen = draw(groups[True], hard.hard_count(n)) if exam_only else []
+    chosen += draw(groups[False], n - len(chosen))
+    chosen += draw(groups[True], n - len(chosen))  # oddiy savollar yetmasa — qolgan qiyinlardan to'ldiriladi
     random.shuffle(chosen)
     return chosen
 
@@ -196,10 +206,14 @@ def start_session(request):
     count = ser.validated_data.get("count")
 
     if topic:
-        ids = list(topic.questions.filter(is_active=True).values_list("id", flat=True))
-        random.shuffle(ids)
-        if count:
-            ids = ids[:count]
+        rows = list(topic.questions.filter(is_active=True).values_list("id", "is_hard"))
+        if topic.module.display == Module.BUTTONS:  # oylik to'plam: testning 20% qismi qiyin savollardan
+            ids = hard.pick([i for i, h in rows if h], [i for i, h in rows if not h], count or len(rows))
+        else:
+            ids = [i for i, _ in rows]
+            random.shuffle(ids)
+            if count:
+                ids = ids[:count]
     else:
         exam_only = ser.validated_data.get("pool") == "exam"
         ids = pick_mixed(count or 30, exam_only=exam_only)
