@@ -5,8 +5,10 @@ Admin uchun (Django admin'da "Admin" belgisi qo'yilgan profil): chek kelganda "T
 tasdiqlashda — hisobga qo'shiladigan summani raqam bilan yozish.
 """
 import re
+from datetime import timedelta
 from html import escape
 
+from django.conf import settings
 from django.utils import timezone
 
 from . import billing, tg
@@ -14,6 +16,7 @@ from .auth import upsert_user
 from .models import BillingSettings, Payment, TelegramUser
 
 BUTTON_TEXT = "📝 Testni ochish"
+ASKING_LOCK = timedelta(minutes=3)  # admin "Tasdiqlash"ni bosgach, summa yozishi uchun ajratilgan vaqt
 BTN_TOPUP = "💳 Hisobni to‘ldirish"
 BTN_BALANCE = "💰 Balansim"
 # Chatning pastida doim turadigan menyu (yozish maydoni o'rnida)
@@ -23,23 +26,46 @@ COMMANDS = [{"command": "start", "description": "Testlarni ochish"},
             {"command": "balans", "description": "Balansim"}]
 
 
+def bot_description():
+    """Bot profilidagi matn — foydalanuvchi botni birinchi ochganda (hali /start bosmasdan) ko'radi."""
+    free = BillingSettings.get().free_questions
+    return ("🎯 Imtihonga tayyormisiz? O‘zingizni sinab ko‘ring!\n\n"
+            "Imtihonlarda tushgan savollar va mavzular bo‘yicha testlar. "
+            "Necha ball olishingizni hoziroq bilib oling"
+            + (f" — dastlabki {free} ta savol bepul.\n\n" if free else ".\n\n")
+            + "Boshlash uchun «Start» tugmasini bosing 👇")
+
+
+SHORT_DESCRIPTION = "Imtihonga tayyorgarlik testlari. O‘zingizni sinab ko‘ring — necha ball olasiz?"
+
+
+def open_button(webapp_url):
+    """Xabar ostidagi "Testni ochish" tugmasi (pastki menyu o'z joyida qoladi)."""
+    return {"inline_keyboard": [[{"text": BUTTON_TEXT, "web_app": {"url": webapp_url}}]]} if webapp_url else None
+
+
 def welcome_text(user):
     cfg = BillingSettings.get()
     name = f", {user.first_name}" if user.first_name else ""
-    lines = [f"Assalomu alaykum{name}!", "",
-             "Imtihonga tayyorlanish uchun testlar shu yerda.", "",
-             f"1 ta savol — {billing.money(cfg.price)}."]
-    if user.free_left:
-        lines.append(f"Sizda {user.free_left} ta bepul savol bor.")
-    lines.append(f"Hisobni to‘ldirish uchun pastdagi «{BTN_TOPUP}» tugmasini bosing.")
+    lines = [f"Assalomu alaykum{name}! 👋", "",
+             "🎯 Imtihonga tayyormisiz? O‘zingizni sinab ko‘ring!",
+             "Imtihonlarda tushgan savollar va mavzular bo‘yicha testlar — "
+             "necha ball olishingizni hoziroq bilib oling.", ""]
+    if user.unlimited:
+        lines.append("Sizga testlar bepul.")
+    else:
+        if user.free_left:
+            lines.append(f"🎁 Sizda {user.free_left} ta bepul savol bor — sinab ko‘rish uchun ayni muddao.")
+        lines.append(f"1 ta savol — {billing.money(cfg.price)}.")
+        lines.append(f"Hisobni to‘ldirish uchun pastdagi «{BTN_TOPUP}» tugmasini bosing.")
     return "\n".join(lines)
 
 
 def send_welcome(user, chat_id, webapp_url):
     tg.safe("sendMessage", chat_id=chat_id, text=welcome_text(user), reply_markup=MENU)
     if webapp_url:
-        tg.safe("sendMessage", chat_id=chat_id, text="Testlarni boshlash uchun tugmani bosing 👇",
-                reply_markup={"inline_keyboard": [[{"text": BUTTON_TEXT, "web_app": {"url": webapp_url}}]]})
+        tg.safe("sendMessage", chat_id=chat_id, reply_markup=open_button(webapp_url),
+                text="💪 Imkoniyatingizni sinab ko‘ring — testni boshlash uchun tugmani bosing 👇")
 
 
 # ------------------------------------------------------------------ foydalanuvchi: hisob menyusi
@@ -71,7 +97,11 @@ def send_balance(user, chat_id):
     if last is not None:
         lines.append(f"Oxirgi chek: ✅ +{billing.money(last.amount or 0)}" if last.status == Payment.APPROVED
                      else "Oxirgi chek: ❌ qabul qilinmadi")
-    tg.safe("sendMessage", chat_id=chat_id, text="\n".join(lines), parse_mode="HTML", reply_markup=MENU)
+    can_answer = billing.account_payload(user)["can_answer"]
+    lines += ["", "🎯 Bugun necha ball to‘play olasiz? O‘zingizni sinab ko‘ring!" if can_answer
+              else f"Tayyorgarlikni davom ettirish uchun hisobingizni to‘ldiring — «{BTN_TOPUP}»."]
+    tg.safe("sendMessage", chat_id=chat_id, text="\n".join(lines), parse_mode="HTML",
+            reply_markup=open_button(settings.WEBAPP_URL) if can_answer else MENU)
 
 
 def send_topup(user, chat_id):
@@ -106,10 +136,18 @@ def handle_callback(cq):
                 show_alert=True)
         return
     action, pid = m.group(1), int(m.group(2))
-    payment = Payment.objects.select_related("user").filter(pk=pid).first()
+    payment = Payment.objects.select_related("user", "asking_admin").filter(pk=pid).first()
     if payment is None or payment.status != Payment.PENDING:
         tg.safe("answerCallbackQuery", callback_query_id=cq["id"],
                 text="Bu to‘lov allaqachon ko‘rib chiqilgan.", show_alert=True)
+        return
+    # Boshqa admin hozirgina "Tasdiqlash"ni bosib, summa yozayotgan bo'lsa — ikkalasi to'qnashmasin
+    other = payment.asking_admin
+    if (other is not None and other.id != admin.id and payment.asked_at
+            and timezone.now() - payment.asked_at < ASKING_LOCK):
+        tg.safe("answerCallbackQuery", callback_query_id=cq["id"], show_alert=True,
+                text=(f"Bu chekni hozir {other.display_name or 'boshqa admin'} tasdiqlayapti (summani yozmoqda). "
+                      "U tugatmasa, bir necha daqiqadan keyin qayta bosing."))
         return
 
     if action == "no":

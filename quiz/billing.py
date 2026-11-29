@@ -9,6 +9,7 @@ Qoidalar:
 import io
 import uuid
 
+from django.conf import settings
 from django.core.files.base import ContentFile
 from django.db import transaction
 from django.db.models import F
@@ -152,9 +153,13 @@ def approve_payment(payment_id, amount, admin=None):
     who = f" — {admin.display_name or admin.tg_id}" if admin else ""
     close_admin_messages(payment, f"✅ Tasdiqlandi: {money(amount)}{who}")
     price = BillingSettings.get().price
+    url = settings.WEBAPP_URL
     tg.safe("sendMessage", chat_id=payment.user.tg_id,
             text=(f"✅ To‘lovingiz tasdiqlandi.\nHisobingizga {money(amount)} qo‘shildi.\n"
-                  f"Balans: {money(payment.user.balance)} (taxminan {payment.user.balance // price} ta savol)."))
+                  f"Balans: {money(payment.user.balance)} (taxminan {payment.user.balance // max(price, 1)} ta savol).\n\n"
+                  "💪 Endi navbat sizda — o‘zingizni sinab ko‘ring, necha ball to‘playsiz?"),
+            reply_markup=({"inline_keyboard": [[{"text": "📝 Testni ochish", "web_app": {"url": url}}]]}
+                          if url.startswith("https://") else None))
     return payment
 
 

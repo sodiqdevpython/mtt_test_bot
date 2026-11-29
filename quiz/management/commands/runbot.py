@@ -32,6 +32,9 @@ class Command(BaseCommand):
                 tg.api("setChatMenuButton",
                        menu_button={"type": "web_app", "text": "Testlar", "web_app": {"url": url}})
                 tg.api("deleteWebhook")
+                # bot profilidagi tanishtiruv matni (muhim emas — xato bo'lsa bot baribir ishlaydi)
+                tg.safe("setMyDescription", description=bot.bot_description())
+                tg.safe("setMyShortDescription", short_description=bot.SHORT_DESCRIPTION)
                 break
             except tg.TgError as e:
                 self.stderr.write(f"! Telegram bilan aloqa yo'q, 5 soniyadan keyin qayta urinaman: {e}")
