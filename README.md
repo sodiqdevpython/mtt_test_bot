@@ -88,3 +88,39 @@ python manage.py import_questions --replace      # mavzu savollarini o‘chirib,
 
 Excel fayl nomi mavzu kodi bilan boshlanishi kerak (`1.1 ...xlsx`). Ustunlar:
 `Savol | Option A (to‘g‘ri) | Option B | Option C | Option D | Izoh (ixtiyoriy)`.
+
+## Serverda (VPS)
+
+Loyiha `/home/mtt_test_bot` papkasida, alohida `mttbot` foydalanuvchisi nomidan ishlaydi — eski bot
+(`/home/maktabgacha_talim_test`, `:8443`) bilan yonma-yon, bir-biriga xalaqit bermaydi.
+Manzil: `https://testdor.uz:8444` (admin panel — `https://testdor.uz:8444/admin/`).
+
+| Nima | Qayerda |
+|------|---------|
+| Sayt + API (gunicorn, HTTPS :8444) | `systemctl status mtt-web` |
+| Telegram bot | `systemctl status mtt-bot` |
+| Sozlamalar (bot tokeni shu yerda) | `/home/mtt_test_bot/.env` |
+| Baza va chek rasmlari | `/home/mtt_test_bot/db.sqlite3`, `/home/mtt_test_bot/media/` |
+| Loglar | `journalctl -u mtt-web -f`, `journalctl -u mtt-bot -f` |
+| Sertifikat | eski loyiha bilan umumiy (`quizbot-cert-renew.timer` ikkalasini yangilaydi) |
+
+Bot tokenini qo‘yish yoki almashtirish: `.env` dagi `BOT_TOKEN=` qatorini to‘ldiring, keyin
+
+```bash
+systemctl restart mtt-web && systemctl enable --now mtt-bot
+```
+
+Yangi versiyani serverga chiqarish:
+
+```bash
+cd /home/mtt_test_bot
+runuser -u mttbot -- git pull
+runuser -u mttbot -- venv/bin/pip install -r requirements.txt
+runuser -u mttbot -- venv/bin/python manage.py migrate
+runuser -u mttbot -- venv/bin/python manage.py import_questions
+runuser -u mttbot -- venv/bin/python manage.py collectstatic --noinput
+systemctl restart mtt-web mtt-bot
+```
+
+Boshlang‘ich ma’lumotlar (foydalanuvchilar, ularning natijalari, savollar) eski loyiha bazasidan ko‘chirilgan;
+shundan keyin ikkala loyiha bazasi alohida yuradi.
