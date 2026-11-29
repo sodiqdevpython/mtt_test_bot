@@ -1,0 +1,249 @@
+from django.db import models
+
+
+class TelegramUser(models.Model):
+    tg_id = models.BigIntegerField("Telegram ID", unique=True)
+    first_name = models.CharField("Ism", max_length=128, blank=True)
+    last_name = models.CharField("Familiya", max_length=128, blank=True)
+    username = models.CharField("Username", max_length=64, blank=True)
+    language_code = models.CharField("Til", max_length=16, blank=True)
+    is_blocked = models.BooleanField("Bloklangan", default=False)
+    # --- hisob-kitob
+    balance = models.IntegerField("Balans (so‘m)", default=0)
+    free_left = models.PositiveIntegerField("Qolgan bepul savollar", default=3)
+    unlimited = models.BooleanField("Cheksiz (bepul) foydalanish", default=False,
+                                    help_text="Belgilansa, bu foydalanuvchidan pul yechilmaydi")
+    is_admin = models.BooleanField("To‘lov admini", default=False,
+                                   help_text="Chek rasmlari shu profilga keladi va u to‘lovni tasdiqlaydi. "
+                                             "Profil avval botga /start yuborgan bo‘lishi kerak.")
+    created_at = models.DateTimeField("Qo‘shilgan", auto_now_add=True)
+    last_seen = models.DateTimeField("Oxirgi faollik", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Foydalanuvchi"
+        verbose_name_plural = "Foydalanuvchilar"
+        ordering = ["-last_seen"]
+
+    def __str__(self):
+        return self.display_name or str(self.tg_id)
+
+    @property
+    def display_name(self):
+        name = f"{self.first_name} {self.last_name}".strip()
+        return name or (f"@{self.username}" if self.username else "")
+
+    # DRF IsAuthenticated uchun
+    @property
+    def is_authenticated(self):
+        return True
+
+
+class Module(models.Model):
+    LIST = "list"        # bosh sahifada sarlavha va uning ostida mavzular ro'yxati (ma'ruza modullari)
+    BUTTONS = "buttons"  # har bir mavzu bosh sahifada alohida katta tugma (tushgan testlar to'plamlari)
+    MENU = "menu"        # bitta katta tugma; bosilganda ichidagi qismlar ro'yxati ochiladi
+    DISPLAYS = [(LIST, "Ro‘yxat (ma’ruza moduli)"), (BUTTONS, "Har bir mavzu alohida tugma"),
+                (MENU, "Bitta tugma, ichida qismlar")]
+
+    number = models.PositiveIntegerField("Raqam", unique=True)
+    title = models.CharField("Nomi", max_length=255)
+    display = models.CharField("Bosh sahifada ko‘rinishi", max_length=8, choices=DISPLAYS, default=LIST)
+
+    class Meta:
+        verbose_name = "Modul"
+        verbose_name_plural = "Modullar"
+        ordering = ["number"]
+
+    def __str__(self):
+        return f"{self.number}-modul. {self.title}"
+
+
+class Topic(models.Model):
+    module = models.ForeignKey(Module, verbose_name="Modul", related_name="topics", on_delete=models.CASCADE)
+    code = models.CharField("Kod", max_length=16, unique=True)  # masalan "1.1"
+    order = models.PositiveIntegerField("Tartib", default=0)
+    title = models.CharField("Nomi", max_length=255)
+    is_active = models.BooleanField("Faol", default=True)
+
+    class Meta:
+        verbose_name = "Mavzu"
+        verbose_name_plural = "Mavzular"
+        ordering = ["order"]
+
+    def __str__(self):
+        return f"{self.code}. {self.title}"
+
+
+class Question(models.Model):
+    topic = models.ForeignKey(Topic, verbose_name="Mavzu", related_name="questions", on_delete=models.CASCADE)
+    text = models.TextField("Savol")
+    correct = models.TextField("To‘g‘ri javob")
+    wrong1 = models.TextField("Xato javob 1")
+    wrong2 = models.TextField("Xato javob 2")
+    wrong3 = models.TextField("Xato javob 3", blank=True)  # bo'sh bo'lsa — savolda 3 ta variant
+    is_active = models.BooleanField("Faol", default=True)
+
+    class Meta:
+        verbose_name = "Savol"
+        verbose_name_plural = "Savollar"
+        ordering = ["topic__order", "id"]
+
+    def __str__(self):
+        return self.text[:80]
+
+    @property
+    def options(self):
+        """0-indeks doim to'g'ri javob; foydalanuvchiga aralashtirilgan tartibda yuboriladi."""
+        return [o for o in (self.correct, self.wrong1, self.wrong2, self.wrong3) if o]
+
+
+class QuestionExplanation(models.Model):
+    """To'g'ri javob nega to'g'ri ekani haqida qisqa izoh (oldindan AI yordamida, ma'ruza asosida tuziladi)."""
+    question = models.OneToOneField(Question, verbose_name="Savol", related_name="explanation",
+                                    on_delete=models.CASCADE)
+    text = models.TextField("Izoh")
+    updated_at = models.DateTimeField("Yangilangan", auto_now=True)
+
+    class Meta:
+        verbose_name = "Izoh"
+        verbose_name_plural = "Izohlar"
+
+    def __str__(self):
+        return self.text[:80]
+
+
+class QuizSession(models.Model):
+    STRICT = "strict"   # to'g'ri topmaguncha keyingisiga o'tmaydi
+    EXAM = "exam"       # har savolga bitta urinish
+    MODES = [(STRICT, "Mashq (to‘g‘ri topguncha)"), (EXAM, "Imtihon (bitta urinish)")]
+
+    user = models.ForeignKey(TelegramUser, verbose_name="Foydalanuvchi", related_name="sessions",
+                             on_delete=models.CASCADE)
+    topic = models.ForeignKey(Topic, verbose_name="Mavzu", related_name="sessions", null=True, blank=True,
+                              on_delete=models.SET_NULL, help_text="Bo‘sh bo‘lsa — aralash test")
+    is_mixed = models.BooleanField("Aralash", default=False)
+    label = models.CharField("Aralash test nomi", max_length=120, blank=True)  # masalan "Sentabr–Oktabr aralash"
+    mode = models.CharField("Rejim", max_length=8, choices=MODES, default=STRICT)
+    total = models.PositiveIntegerField("Savollar soni", default=0)
+    position = models.PositiveIntegerField("Javob berilgan", default=0)  # javob berilgan savollar soni
+    correct_count = models.PositiveIntegerField("Birinchi urinishda to‘g‘ri", default=0)
+    started_at = models.DateTimeField("Boshlangan", auto_now_add=True)
+    finished_at = models.DateTimeField("Tugagan", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Test urinishi"
+        verbose_name_plural = "Test urinishlari"
+        ordering = ["-started_at"]
+
+    def __str__(self):
+        return f"{self.user} — {self.title}"
+
+    @property
+    def title(self):
+        if self.is_mixed or self.topic_id is None:
+            return self.label or "Aralash test"
+        if self.topic.module.display == Module.MENU:  # "Nozima — 2-qism"
+            return f"{self.topic.module.title} — {self.topic.title}"
+        return self.topic.title
+
+    @property
+    def is_complete(self):
+        return self.total > 0 and self.position >= self.total
+
+    @property
+    def percent(self):
+        return round(100 * self.correct_count / self.position) if self.position else 0
+
+
+class SessionQuestion(models.Model):
+    session = models.ForeignKey(QuizSession, related_name="items", on_delete=models.CASCADE)
+    question = models.ForeignKey(Question, verbose_name="Savol", related_name="+", on_delete=models.CASCADE)
+    index = models.PositiveIntegerField("Tartib")
+    # Variantlar tartibi: har bir belgi Question.options indeksi ("2031" -> A=options[2], B=options[0], ...)
+    order = models.CharField(max_length=4)
+    tried = models.CharField("Xato bosilgan o‘rinlar", max_length=4, blank=True)
+    answered = models.BooleanField("Javob berilgan", default=False)
+    first_try_correct = models.BooleanField("Birinchi urinishda to‘g‘ri", null=True)
+    answered_at = models.DateTimeField("Javob vaqti", null=True, blank=True, db_index=True)
+    # Shu savol uchun yechilgan summa: bo'sh — hali haq olinmagan, 0 — bepul, >0 — balansdan yechilgan
+    cost = models.PositiveIntegerField("Yechilgan summa", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Urinishdagi savol"
+        verbose_name_plural = "Urinishdagi savollar"
+        ordering = ["index"]
+        constraints = [models.UniqueConstraint(fields=["session", "index"], name="uniq_session_index")]
+
+
+# ------------------------------------------------------------------ hisob-kitob
+
+
+class BillingSettings(models.Model):
+    """Narx sozlamalari (bitta yozuv). Admin panelda o'zgartiriladi."""
+    price = models.PositiveIntegerField("1 ta savol narxi (so‘m)", default=500)
+    free_questions = models.PositiveIntegerField("Yangi foydalanuvchiga bepul savollar", default=3)
+    note = models.TextField("To‘lov bo‘yicha qo‘shimcha ko‘rsatma", blank=True, default="",
+                            help_text="Hisob sahifasida kartalar ustida ko‘rinadi (ixtiyoriy)")
+
+    class Meta:
+        verbose_name = "Narx sozlamalari"
+        verbose_name_plural = "Narx sozlamalari"
+
+    def __str__(self):
+        return f"1 ta savol — {self.price} so‘m, {self.free_questions} ta bepul"
+
+    def save(self, *args, **kwargs):
+        self.pk = 1  # yagona yozuv
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def get(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+
+class Card(models.Model):
+    """Foydalanuvchilar pul o'tkazadigan karta. Bir nechta bo'lishi mumkin."""
+    bank = models.CharField("Bank / karta turi", max_length=64, blank=True, help_text="Masalan: Uzcard, Humo, Kapitalbank")
+    number = models.CharField("Karta raqami", max_length=32)
+    holder = models.CharField("Karta egasi", max_length=128, blank=True)
+    is_active = models.BooleanField("Ko‘rsatilsin", default=True)
+    order = models.PositiveIntegerField("Tartib", default=0)
+
+    class Meta:
+        verbose_name = "Karta"
+        verbose_name_plural = "Kartalar"
+        ordering = ["order", "id"]
+
+    def __str__(self):
+        return f"{self.bank} {self.number}".strip()
+
+
+class Payment(models.Model):
+    """Hisobni to'ldirish so'rovi: foydalanuvchi chek rasmini yuboradi, admin tasdiqlab summani kiritadi."""
+    PENDING, APPROVED, REJECTED = "pending", "approved", "rejected"
+    STATUSES = [(PENDING, "Tekshirilmoqda"), (APPROVED, "Tasdiqlangan"), (REJECTED, "Rad etilgan")]
+
+    user = models.ForeignKey(TelegramUser, verbose_name="Foydalanuvchi", related_name="payments",
+                             on_delete=models.CASCADE)
+    receipt = models.ImageField("Chek rasmi", upload_to="receipts/%Y/%m")
+    note = models.CharField("Foydalanuvchi izohi", max_length=255, blank=True)
+    status = models.CharField("Holati", max_length=10, choices=STATUSES, default=PENDING, db_index=True)
+    amount = models.PositiveIntegerField("Hisobga qo‘shilgan summa (so‘m)", null=True, blank=True)
+    reject_reason = models.CharField("Rad etish sababi", max_length=255, blank=True)
+    reviewed_by = models.ForeignKey(TelegramUser, verbose_name="Ko‘rib chiqqan admin", related_name="reviewed_payments",
+                                    null=True, blank=True, on_delete=models.SET_NULL)
+    reviewed_at = models.DateTimeField("Ko‘rib chiqilgan vaqt", null=True, blank=True)
+    # "Tasdiqlash"ni bosgan va endi summani yozishi kutilayotgan admin (bot uchun)
+    asking_admin = models.ForeignKey(TelegramUser, related_name="+", null=True, blank=True, on_delete=models.SET_NULL)
+    asked_at = models.DateTimeField(null=True, blank=True)
+    admin_messages = models.JSONField(default=list, blank=True)  # adminlarga yuborilgan xabarlar (yangilash uchun)
+    created_at = models.DateTimeField("Yuborilgan", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "To‘lov (chek)"
+        verbose_name_plural = "To‘lovlar (cheklar)"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"#{self.pk} {self.user} — {self.get_status_display()}"

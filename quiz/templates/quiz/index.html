@@ -1,0 +1,42 @@
+{% load static %}<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Testlar</title>
+  <link rel="preconnect" href="https://telegram.org">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="{% static 'quiz/app.css' %}?v={{ v }}">
+</head>
+<body>
+  <main id="app" aria-live="polite">
+    <div class="loading"><span class="spinner"></span></div>
+  </main>
+  <nav id="tabbar" class="tabbar" hidden>
+    <button data-tab="home"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h12M8 12h12M8 18h12"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg><span>Testlar</span></button>
+    <button data-tab="rank"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg><span>Reyting</span></button>
+    <button data-tab="me"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg><span>Natijalarim</span></button>
+    <button data-tab="wallet"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H18v3"/><path d="M3 7.5V17a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2H5.5A2.5 2.5 0 0 1 3 7.5z"/><path d="M16.5 13.5h.01"/></svg><span>Hisob</span></button>
+  </nav>
+  <nav id="qnav" class="qnav" hidden>
+    <button class="btn ghost" data-nav="prev"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg><span>Oldingi</span></button>
+    <button class="btn ghost" data-nav="next"><span id="nextLabel">Keyingi</span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+  </nav>
+  <div id="sheet-root"></div>
+  <div id="toast" class="toast" role="status"></div>
+  <script>
+    // Zaxira: asosiy skript yuklanmasa yoki ishga tushmasa, cheksiz "yuklanmoqda" o'rniga xabar chiqadi
+    function appFailed() {
+      var app = document.getElementById("app");
+      if (window.__appStarted || !app || !app.querySelector(".loading")) return;
+      app.innerHTML = '<div class="screen notice"><h2>Ilova yuklanmadi</h2>' +
+        '<p>Sahifani qayta yuklab ko‘ring.</p>' +
+        '<button class="btn" onclick="location.reload()">Qayta yuklash</button></div>';
+    }
+    window.addEventListener("error", appFailed, true);
+    setTimeout(appFailed, 15000);
+  </script>
+  <script src="{% static 'quiz/app.js' %}?v={{ v }}"></script>
+</body>
+</html>

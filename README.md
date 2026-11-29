@@ -1,0 +1,89 @@
+# Pullik test bot (Telegram Web App)
+
+Telegram bot ichida ochiladigan test ilovasi: oylik «tushgan testlar», oylar aralashi, mavzular bo‘yicha testlar.
+Har bir javob berilgan savol pullik; foydalanuvchi hisobini karta orqali to‘ldiradi, chekni adminlar tasdiqlaydi.
+Backend — Django + Django REST Framework, baza — SQLite.
+
+## Hisob-kitob qoidalari
+
+- **1 ta savol — 500 so‘m.** Pul savolga birinchi marta javob berilganda yechiladi; «Mashq» rejimida
+  o‘sha savolga qayta urinishlar bepul. Savolni ko‘rish, oldinga/ortga o‘tish — bepul.
+- **Yangi foydalanuvchiga 3 ta savol bepul.**
+- Bepul savollar tugab, balans yetmasa — javob qabul qilinmaydi va «Hisobni to‘ldirish» oynasi chiqadi.
+- Narx va bepul savollar soni admin panelda o‘zgartiriladi: **Hisob-kitob sozlamalari**.
+  (Bepul savollar soni faqat yangi qo‘shiladigan foydalanuvchilarga ta’sir qiladi.)
+
+## Hisobni to‘ldirish qanday ishlaydi
+
+1. Foydalanuvchi ilovadagi **Hisob** bo‘limida karta raqam(lar)ini ko‘radi va pul o‘tkazadi.
+2. Chek rasmini shu yerdan yuklaydi (yoki rasmni to‘g‘ridan-to‘g‘ri botga yuboradi).
+3. Rasm barcha **to‘lov adminlari**ga Telegram orqali keladi: «✅ Tasdiqlash» va «❌ Rad etish» tugmalari bilan.
+4. Admin «Tasdiqlash»ni bosadi → bot summani so‘raydi → admin raqam yozadi (masalan `50000`) →
+   shu summa foydalanuvchi balansiga qo‘shiladi va unga xabar boradi.
+5. «Rad etish» bosilsa — foydalanuvchiga xabar boradi, u chekni qaytadan yuborishi mumkin.
+
+Bitta chekni faqat bitta admin hal qiladi; qolgan adminlardagi xabar ham «tasdiqlandi / rad etildi» deb yangilanadi.
+Bitta foydalanuvchida bir vaqtda ko‘pi bilan 3 ta tekshirilmagan chek bo‘lishi mumkin.
+
+## Admin panel (`/admin/`)
+
+| Bo‘lim | Nima qilinadi |
+|--------|---------------|
+| **Kartalar** | Pul o‘tkaziladigan karta(lar): bank, raqam, egasi. Bir nechta bo‘lsa — hammasi ko‘rinadi. «Faol» belgisini olib tashlasangiz, yashiriladi. |
+| **Foydalanuvchilar** | Balans, bepul savollar, **«To‘lov admini»** belgisi (cheklarni tasdiqlaydigan odamlar), «Cheksiz» (pul yechilmaydi), bloklash. |
+| **To‘lovlar** | Barcha cheklar, rasmi, kim va qachon tasdiqlagani. Bu yerdan ham tasdiqlash / rad etish mumkin. |
+| **Hisob-kitob sozlamalari** | Savol narxi, yangi foydalanuvchiga bepul savollar soni, qo‘shimcha ko‘rsatma matni. |
+
+**To‘lov adminini qo‘shish:** u avval botga `/start` yuborishi kerak (shunda foydalanuvchilar ro‘yxatida paydo bo‘ladi),
+keyin admin panelda uning profilida «To‘lov admini» belgilanadi.
+
+## Testlar
+
+- **Oylik testlar** — har bir oy alohida tugma: «Sentabr oyi testlari», «Oktabr oyi testlari».
+  Savollari `savollar/0.1.xlsx`, `savollar/0.2.xlsx` (yangi oy — `0.3.xlsx`; nomi `quiz/topic_titles.py` da).
+- **Oylar aralashi** («Sentabr–Oktabr aralash») — barcha oylik to‘plamlardan aralash savollar; yangi oy qo‘shilsa, nomi o‘zi yangilanadi.
+- **Aralash test** — barcha mavzulardan.
+- **Mavzular** — modullar bo‘yicha ma’ruza savollari (izohlari bilan).
+- Rejimlar: **Mashq** (to‘g‘ri topilmaguncha davom etadi) va **Imtihon** (har savolga bitta urinish).
+- Reyting (kun / hafta / oy) va «Natijalarim».
+
+## Ishga tushirish
+
+```bash
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py import_questions        # savollar/ papkasidagi Excel fayllardan savollarni yuklaydi
+python manage.py createsuperuser         # admin panel uchun login/parol
+```
+
+`.env` faylida (namuna — `.env.example`):
+
+| O‘zgaruvchi  | Nima uchun |
+|--------------|------------|
+| `BOT_TOKEN`  | BotFather bergan token (bu loyiha uchun **alohida bot**) |
+| `WEBAPP_URL` | Ilova ochiladigan **HTTPS** manzil (Telegram faqat HTTPS da ochadi) |
+| `SECRET_KEY` | Django maxfiy kaliti |
+| `DEBUG`      | Serverda `0` bo‘lsin |
+| `DEV_USER_ID`| Faqat `DEBUG=1` da: brauzerda Telegramsiz sinash uchun (masalan `1`) |
+
+Ikkita jarayon ishlab turishi kerak:
+
+```bash
+python manage.py runserver 0.0.0.0:8000   # sayt + API (serverda gunicorn ishlating)
+python manage.py runbot                   # Telegram bot (cheklar va tasdiqlash shu orqali)
+```
+
+Lokal sinov (Telegramsiz, brauzerda): `python run_local.py` → http://localhost:8000
+
+Chek rasmlari `media/receipts/` papkasida saqlanadi (gitga kirmaydi) va faqat admin panelga kirgan xodimlarga ko‘rinadi.
+Serverda bazani (`db.sqlite3`) va `media/` papkasini zaxiralab turing — balanslar shu yerda.
+
+## Savollarni yangilash
+
+```bash
+python manage.py import_questions                # faqat yangi savollarni qo‘shadi
+python manage.py import_questions --replace      # mavzu savollarini o‘chirib, qaytadan yuklaydi
+```
+
+Excel fayl nomi mavzu kodi bilan boshlanishi kerak (`1.1 ...xlsx`). Ustunlar:
+`Savol | Option A (to‘g‘ri) | Option B | Option C | Option D | Izoh (ixtiyoriy)`.
