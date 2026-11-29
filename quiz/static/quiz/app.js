@@ -9,6 +9,7 @@
   const tabbar = document.getElementById("tabbar");
   const qnav = document.getElementById("qnav");
   const TABS = ["home", "me", "wallet"];
+  const DEFAULT_COUNT = 10; // boshlash oynasida tanlangan turadigan savollar soni
   const MONTHS = ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr"];
   const LETTERS = ["A", "B", "C", "D"];
   const FONT_STEPS = [1, 1.15, 1.3];
@@ -285,12 +286,12 @@
   function openSheet(topic, pool) {
     const examMix = !topic && pool === "exam" && state.home.exam_mix;
     const max = topic ? topic.count : examMix ? examMix.count : state.home.total;
-    const saved = parseInt(store.get("mixedCount", "30"), 10) || 30;
     const sheet = {
       topic,
       pool: examMix ? "exam" : "all",
       max,
-      count: topic ? max : clamp(saved, 1, max),
+      // har bir savol pullik — boshlang'ich qiymat doim eng kichigi (bilmasdan ko'p savol boshlab yuborilmasin)
+      count: Math.min(DEFAULT_COUNT, max),
       mode: store.get("mode", "strict") === "exam" ? "exam" : "strict",
     };
     state.sheet = sheet;
@@ -394,7 +395,6 @@
       const r = await api("sessions/", params);
       state.last = params;
       store.set("mode", params.mode);
-      if (!params.topic) store.set("mixedCount", String(params.count));
       closeSheet();
       openQuiz(r);
     } catch (e) {
