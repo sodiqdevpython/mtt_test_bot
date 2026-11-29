@@ -84,6 +84,13 @@ bosish mumkin. Ro‘yxatda nechta odamga yetib borgani ko‘rinadi (botni blokla
 tushib, yuborish to‘xtab qolsa — «To‘xtab qolgan yuborishni davom ettirish» amali qolgan joyidan davom ettiradi;
 yangilikni o‘chirish yuborishni to‘xtatadi.
 
+## Pastki menyu yangilanganda
+
+Telegramda pastki menyu (klaviatura) faqat bot xabar yuborganda almashadi, shuning uchun avval `/start` bosganlarda eski menyu qolib ketadi. Ikki yo‘l bilan yangilanadi, qayta `/start` bosish shart emas:
+
+- **O‘zi:** foydalanuvchi botga istalgan narsa yozsa yoki eski tugmani bossa, bot javobdan keyin bir marta «Menyu yangilandi» xabari bilan yangi menyuni yuboradi (`quiz/bot.py`: `MENU_VERSION` — menyu o‘zgartirilganda oshiriladi).
+- **Hammaga birdan:** **Yangilik yuborish**da tugma sifatida «⌨️ Pastki menyuni yangilash» tanlansa, xabar bilan birga hammada yangi menyu chiqadi (ilovadan boshqa hech narsa bosmaydiganlarda ham).
+
 ## Hozir onlayn
 
 Ilova (Web App) ochiq va ko‘rinib turganda har 45 soniyada serverga belgi yuboradi; oxirgi 2 daqiqada ko‘ringanlar «onlayn» hisoblanadi (bot chatiga yozish hisobga kirmaydi). Son ko‘rinadigan joylar:

@@ -21,6 +21,8 @@ class TelegramUser(models.Model):
     last_seen = models.DateTimeField("Oxirgi faollik", null=True, blank=True)
     # ilova (Web App) ochiq turganda har ~45 soniyada yangilanadi — "hozir onlayn"lar shundan hisoblanadi
     web_seen = models.DateTimeField("Ilovada oxirgi marta", null=True, blank=True, db_index=True)
+    # botdagi pastki menyuning qaysi versiyasi yuborilgan (quiz/bot.py: MENU_VERSION); eskirgan bo'lsa bot o'zi yangilaydi
+    menu_version = models.PositiveSmallIntegerField(default=0, editable=False)
     # --- promokod (referal): foydalanuvchi botda o'z telefon raqamini yuborsa, raqami (998 siz) uning promokodi bo'ladi
     phone = models.CharField("Telefon raqami", max_length=20, blank=True)
     promo_code = models.CharField("Promokodi", max_length=20, null=True, blank=True, unique=True,
@@ -298,12 +300,13 @@ class Broadcast(models.Model):
     STATUSES = [(NEW, "Navbatda"), (SENDING, "Yuborilmoqda"), (DONE, "Yuborildi")]
 
     # Xabar ostidagi tugma (ixtiyoriy): botdagi menyulardan biri
-    NO_BUTTON, BTN_TEST, BTN_TOPUP, BTN_BALANCE, BTN_PROMO = "", "test", "topup", "balance", "promo"
+    NO_BUTTON, BTN_TEST, BTN_TOPUP, BTN_BALANCE, BTN_PROMO, BTN_MENU = "", "test", "topup", "balance", "promo", "menu"
     BUTTONS = [(NO_BUTTON, "Tugmasiz"),
                (BTN_TEST, "📝 Testni ochish (ilovani ochadi)"),
                (BTN_TOPUP, "💳 Hisobni to‘ldirish (kartalar va chek yuborish ko‘rsatmasi)"),
                (BTN_BALANCE, "💰 Balansim"),
-               (BTN_PROMO, "🎁 Promokod")]
+               (BTN_PROMO, "🎁 Promokod"),
+               (BTN_MENU, "⌨️ Pastki menyuni yangilash (hammada botning yangi tugmalari chiqadi)")]
 
     text = models.TextField("Xabar matni", max_length=3500, blank=True)
     button = models.CharField("Xabar ostidagi tugma", max_length=8, choices=BUTTONS, blank=True, default="")

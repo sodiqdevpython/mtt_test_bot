@@ -69,6 +69,9 @@ def button(b):
         return {"inline_keyboard": [[{"text": "📝 Testni ochish", "web_app": {"url": url}}]]}
     if b.button in MENU_BUTTONS:
         return {"inline_keyboard": [[{"text": MENU_BUTTONS[b.button], "callback_data": f"menu:{b.button}"}]]}
+    if b.button == Broadcast.BTN_MENU:  # botning pastki menyusi: xabar bilan birga hammada yangilanadi
+        from . import bot
+        return bot.MENU
     return None
 
 
@@ -171,6 +174,9 @@ def run(broadcast_id, pause=1 / PER_SECOND):
     media = list(b.media.all()[:MAX_MEDIA])
     for user_id, chat_id in todo:
         ok = send_one(b, chat_id, media, markup)
+        if ok and b.button == Broadcast.BTN_MENU:  # yangi menyu yetib bordi — bot uni qayta yubormaydi
+            from . import bot
+            TelegramUser.objects.filter(pk=user_id).update(menu_version=bot.MENU_VERSION)
         alive = Broadcast.objects.filter(pk=b.pk).update(
             sent=F("sent") + (1 if ok else 0), failed=F("failed") + (0 if ok else 1),
             cursor=user_id, updated_at=timezone.now())

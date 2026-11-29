@@ -5,6 +5,7 @@ Admin uchun (Django admin'da "Admin" belgisi qo'yilgan profil): chek kelganda "T
 tasdiqlashda — hisobga qo'shiladigan summani raqam bilan yozish.
 """
 import re
+import threading
 from datetime import timedelta
 from html import escape
 
@@ -32,11 +33,38 @@ MENU = {"keyboard": [[{"text": BTN_TEST}], [{"text": BTN_TOPUP}, {"text": BTN_BA
 # Promokod olish uchun: foydalanuvchi o'z raqamini shu tugma orqali yuboradi (Telegram o'zi tasdiqlagan kontakt)
 CONTACT_MENU = {"keyboard": [[{"text": BTN_CONTACT, "request_contact": True}], [{"text": BTN_BACK}]],
                 "resize_keyboard": True}
+# Pastki menyu o'zgarganda shu raqam oshiriladi: foydalanuvchida eski menyu turgan bo'lsa, bot unga birinchi
+# murojaatidayoq (qayta /start bosmasa ham) yangi menyuni yuboradi — ensure_menu().
+MENU_VERSION = 1
 COMMANDS = [{"command": "start", "description": "Boshlash"},
             {"command": "test", "description": "Test ishlash"},
             {"command": "promokod", "description": "Promokod"},
             {"command": "tolov", "description": "Hisobni to‘ldirish"},
             {"command": "balans", "description": "Balansim"}]
+
+
+_sent = threading.local()  # joriy xabarni qayta ishlash davomida yuborilgan pastki menyular (ensure_menu uchun)
+
+
+def _send(method, **params):
+    """tg.safe() o'rami: qaysi pastki menyu (klaviatura) yuborilganini eslab qoladi."""
+    markup = params.get("reply_markup")
+    if isinstance(markup, dict) and "keyboard" in markup:
+        _sent.keyboard = "menu" if markup is MENU else "other"
+    return tg.safe(method, **params)
+
+
+def ensure_menu(user, chat_id):
+    """Foydalanuvchida eski pastki menyu turgan bo'lsa, yangisini yuboradi (bir marta)."""
+    if user.menu_version == MENU_VERSION:
+        return
+    sent = getattr(_sent, "keyboard", None)
+    if sent == "other":
+        return  # hozir boshqa klaviatura (masalan, raqam yuborish) ko'rsatilgan — keyingi safar yangilanadi
+    if sent != "menu":
+        _send("sendMessage", chat_id=chat_id, text="⌨️ Menyu yangilandi — yangi tugmalar pastda 👇", reply_markup=MENU)
+    TelegramUser.objects.filter(pk=user.pk).update(menu_version=MENU_VERSION)
+    user.menu_version = MENU_VERSION
 
 
 def bot_description():
@@ -78,16 +106,16 @@ def welcome_text(user):
 
 
 def send_welcome(user, chat_id, webapp_url):
-    tg.safe("sendMessage", chat_id=chat_id, text=welcome_text(user), reply_markup=MENU)
+    _send("sendMessage", chat_id=chat_id, text=welcome_text(user), reply_markup=MENU)
     if webapp_url:
-        tg.safe("sendMessage", chat_id=chat_id, reply_markup=open_button(webapp_url),
+        _send("sendMessage", chat_id=chat_id, reply_markup=open_button(webapp_url),
                 text="💪 Imkoniyatingizni sinab ko‘ring — testni boshlash uchun tugmani bosing 👇")
 
 
 def send_test(user, chat_id, webapp_url):
     """Menyudagi "Test ishlash" tugmasi: testlar ilovasini ochadigan tugmali xabar."""
     if not webapp_url:
-        tg.safe("sendMessage", chat_id=chat_id, text="Testlar hozircha ochilmayapti. Birozdan keyin urinib ko‘ring.",
+        _send("sendMessage", chat_id=chat_id, text="Testlar hozircha ochilmayapti. Birozdan keyin urinib ko‘ring.",
                 reply_markup=MENU)
         return
     lines = ["🎯 O‘zingizni sinab ko‘ring — necha ball to‘play olasiz?"]
@@ -97,7 +125,7 @@ def send_test(user, chat_id, webapp_url):
         elif user.balance < BillingSettings.get().price:
             lines.append(f"Hisobingizda mablag‘ yetarli emas — «{BTN_TOPUP}» orqali to‘ldiring.")
     lines.append("Boshlash uchun tugmani bosing 👇")
-    tg.safe("sendMessage", chat_id=chat_id, text="\n".join(lines), reply_markup=open_button(webapp_url))
+    _send("sendMessage", chat_id=chat_id, text="\n".join(lines), reply_markup=open_button(webapp_url))
 
 
 # ------------------------------------------------------------------ foydalanuvchi: hisob menyusi
@@ -132,7 +160,7 @@ def send_balance(user, chat_id):
     can_answer = billing.account_payload(user)["can_answer"]
     lines += ["", "🎯 Bugun necha ball to‘play olasiz? O‘zingizni sinab ko‘ring!" if can_answer
               else f"Tayyorgarlikni davom ettirish uchun hisobingizni to‘ldiring — «{BTN_TOPUP}»."]
-    tg.safe("sendMessage", chat_id=chat_id, text="\n".join(lines), parse_mode="HTML",
+    _send("sendMessage", chat_id=chat_id, text="\n".join(lines), parse_mode="HTML",
             reply_markup=open_button(settings.WEBAPP_URL) if can_answer else MENU)
 
 
@@ -140,7 +168,7 @@ def send_topup(user, chat_id):
     track.topup(user, TopupVisit.BOT)
     cards = billing.cards_payload()
     if not cards:
-        tg.safe("sendMessage", chat_id=chat_id, reply_markup=MENU,
+        _send("sendMessage", chat_id=chat_id, reply_markup=MENU,
                 text="To‘lov kartasi hali qo‘shilmagan. Birozdan keyin qayta urinib ko‘ring.")
         return
     lines = balance_lines(user) + ["", "<b>Hisobni to‘ldirish</b>",
@@ -165,7 +193,7 @@ def send_topup(user, chat_id):
             lines += ["", f"🎟 Do‘stingizning promokodi bormi? Kiriting — to‘lovingizga +{cfg.promo_percent}% qo‘shiladi."]
         markup = {"inline_keyboard": [[{"text": "🎟 Promokodni o‘zgartirish" if owner else "🎟 Promokodim bor",
                                         "callback_data": "promo:ask"}]]}
-    tg.safe("sendMessage", chat_id=chat_id, text="\n".join(lines), parse_mode="HTML", reply_markup=markup)
+    _send("sendMessage", chat_id=chat_id, text="\n".join(lines), parse_mode="HTML", reply_markup=markup)
 
 
 # ------------------------------------------------------------------ promokod (referal)
@@ -190,12 +218,12 @@ def referral_text(user):
 def send_referral(user, chat_id):
     """Menyudagi "Promokod" tugmasi: raqami bor bo'lsa — promokodi; yo'q bo'lsa — raqamni yuborish so'raladi."""
     if not BillingSettings.get().promo_percent:
-        tg.safe("sendMessage", chat_id=chat_id, text="Promokodlar hozircha ishlamayapti.", reply_markup=MENU)
+        _send("sendMessage", chat_id=chat_id, text="Promokodlar hozircha ishlamayapti.", reply_markup=MENU)
         return
     if user.promo_code:
-        tg.safe("sendMessage", chat_id=chat_id, text=referral_text(user), parse_mode="HTML", reply_markup=MENU)
+        _send("sendMessage", chat_id=chat_id, text=referral_text(user), parse_mode="HTML", reply_markup=MENU)
         return
-    tg.safe("sendMessage", chat_id=chat_id, reply_markup=CONTACT_MENU,
+    _send("sendMessage", chat_id=chat_id, reply_markup=CONTACT_MENU,
             text=("Promokod olish uchun telefon raqamingizni yuboring — raqamingiz sizning promokodingiz bo‘ladi.\n\n"
                   f"Pastdagi «{BTN_CONTACT}» tugmasini bosing 👇"))
 
@@ -205,20 +233,20 @@ def handle_contact(user, msg):
     contact = msg["contact"]
     chat_id = msg["chat"]["id"]
     if contact.get("user_id") != msg["from"]["id"]:
-        tg.safe("sendMessage", chat_id=chat_id, reply_markup=CONTACT_MENU,
+        _send("sendMessage", chat_id=chat_id, reply_markup=CONTACT_MENU,
                 text=f"Faqat o‘z raqamingizni yuboring: pastdagi «{BTN_CONTACT}» tugmasini bosing 👇")
         return
     try:
         promo.set_phone(user, contact.get("phone_number", ""))
     except promo.PromoError as e:
-        tg.safe("sendMessage", chat_id=chat_id, text=str(e), reply_markup=MENU)
+        _send("sendMessage", chat_id=chat_id, text=str(e), reply_markup=MENU)
         return
-    tg.safe("sendMessage", chat_id=chat_id, text="✅ Raqamingiz qabul qilindi.\n\n" + referral_text(user),
+    _send("sendMessage", chat_id=chat_id, text="✅ Raqamingiz qabul qilindi.\n\n" + referral_text(user),
             parse_mode="HTML", reply_markup=MENU)
 
 
 def ask_promo(chat_id):
-    tg.safe("sendMessage", chat_id=chat_id,
+    _send("sendMessage", chat_id=chat_id,
             text="Do‘stingizning promokodini yozing (uning telefon raqami, masalan: 901234567)",
             reply_markup={"force_reply": True, "input_field_placeholder": "Masalan: 901234567"})
 
@@ -228,10 +256,10 @@ def enter_promo(user, chat_id, text):
     try:
         billing.apply_promo(user, text)
     except promo.PromoError as e:
-        tg.safe("sendMessage", chat_id=chat_id, text=f"❌ {e}", reply_markup=MENU)
+        _send("sendMessage", chat_id=chat_id, text=f"❌ {e}", reply_markup=MENU)
         return
     pct = BillingSettings.get().promo_percent
-    tg.safe("sendMessage", chat_id=chat_id, reply_markup=MENU,
+    _send("sendMessage", chat_id=chat_id, reply_markup=MENU,
             text=(f"✅ Promokod qabul qilindi!\nEndi har bir to‘lovingizga +{pct}% qo‘shimcha tushadi "
                   f"(admin tasdiqlagandan keyin).\n\nHisobni to‘ldirish uchun «{BTN_TOPUP}» tugmasini bosing."))
 
@@ -242,43 +270,45 @@ def enter_promo(user, chat_id, text):
 def handle_callback(cq):
     data = cq.get("data") or ""
     if data == "promo:ask":  # har qanday foydalanuvchi: "Promokodim bor" tugmasi
-        tg.safe("answerCallbackQuery", callback_query_id=cq["id"])
+        _send("answerCallbackQuery", callback_query_id=cq["id"])
         ask_promo(cq["from"]["id"])
         return
     if data.startswith("menu:"):  # yangilik xabari ostidagi tugma: botdagi o'sha menyu ochiladi
-        tg.safe("answerCallbackQuery", callback_query_id=cq["id"])
+        _send("answerCallbackQuery", callback_query_id=cq["id"])
         user = upsert_user(cq["from"])
         if user.is_blocked:
             return
         chat_id = cq["from"]["id"]
         action = {"topup": send_topup, "balance": send_balance, "promo": send_referral}.get(data[5:])
+        _sent.keyboard = None
         if action:
             action(user, chat_id)
+        ensure_menu(user, chat_id)
         return
     m = re.fullmatch(r"pay:(ok|no):(\d+)", data)
     admin = TelegramUser.objects.filter(tg_id=cq["from"]["id"], is_admin=True, is_blocked=False).first()
     if not m or admin is None:
-        tg.safe("answerCallbackQuery", callback_query_id=cq["id"], text="Sizda bu amal uchun ruxsat yo‘q.",
+        _send("answerCallbackQuery", callback_query_id=cq["id"], text="Sizda bu amal uchun ruxsat yo‘q.",
                 show_alert=True)
         return
     action, pid = m.group(1), int(m.group(2))
     payment = Payment.objects.select_related("user", "asking_admin").filter(pk=pid).first()
     if payment is None or payment.status != Payment.PENDING:
-        tg.safe("answerCallbackQuery", callback_query_id=cq["id"],
+        _send("answerCallbackQuery", callback_query_id=cq["id"],
                 text="Bu to‘lov allaqachon ko‘rib chiqilgan.", show_alert=True)
         return
     # Boshqa admin hozirgina "Tasdiqlash"ni bosib, summa yozayotgan bo'lsa — ikkalasi to'qnashmasin
     other = payment.asking_admin
     if (other is not None and other.id != admin.id and payment.asked_at
             and timezone.now() - payment.asked_at < ASKING_LOCK):
-        tg.safe("answerCallbackQuery", callback_query_id=cq["id"], show_alert=True,
+        _send("answerCallbackQuery", callback_query_id=cq["id"], show_alert=True,
                 text=(f"Bu chekni hozir {other.display_name or 'boshqa admin'} tasdiqlayapti (summani yozmoqda). "
                       "U tugatmasa, bir necha daqiqadan keyin qayta bosing."))
         return
 
     if action == "no":
         billing.reject_payment(pid, admin=admin)
-        tg.safe("answerCallbackQuery", callback_query_id=cq["id"], text="Rad etildi.")
+        _send("answerCallbackQuery", callback_query_id=cq["id"], text="Rad etildi.")
         return
 
     # Tasdiqlash: endi shu admindan summa kutiladi
@@ -286,9 +316,9 @@ def handle_callback(cq):
     payment.asking_admin = admin
     payment.asked_at = timezone.now()
     payment.save(update_fields=["asking_admin", "asked_at"])
-    tg.safe("answerCallbackQuery", callback_query_id=cq["id"])
+    _send("answerCallbackQuery", callback_query_id=cq["id"])
     u = payment.user
-    tg.safe("sendMessage", chat_id=admin.tg_id,
+    _send("sendMessage", chat_id=admin.tg_id,
             text=(f"To‘lov #{payment.id} — {u.display_name or u.tg_id}.\n"
                   "Kartaga qancha pul tushdi? Summani faqat raqam bilan yozing, masalan: 50000\n"
                   "Bekor qilish: /bekor"),
@@ -304,7 +334,7 @@ def handle_admin_amount(admin, text):
     if text.strip().lower() in ("/bekor", "bekor"):
         payment.asking_admin = None
         payment.save(update_fields=["asking_admin"])
-        tg.safe("sendMessage", chat_id=admin.tg_id,
+        _send("sendMessage", chat_id=admin.tg_id,
                 text=f"To‘lov #{payment.id} bo‘yicha tasdiqlash bekor qilindi. Chek hali kutilmoqda.")
         return True
     if text.startswith("/"):
@@ -312,21 +342,21 @@ def handle_admin_amount(admin, text):
     digits = re.sub(r"[\s.,_'’]", "", text)
     digits = re.sub(r"(so.?m|sum|сум|сўм)$", "", digits, flags=re.I)
     if not digits.isdigit():
-        tg.safe("sendMessage", chat_id=admin.tg_id,
+        _send("sendMessage", chat_id=admin.tg_id,
                 text="Summani faqat raqam bilan yozing, masalan: 50000\nBekor qilish: /bekor")
         return True
     amount = int(digits)
     if not billing.MIN_AMOUNT <= amount <= billing.MAX_AMOUNT:
-        tg.safe("sendMessage", chat_id=admin.tg_id,
+        _send("sendMessage", chat_id=admin.tg_id,
                 text=f"Summa {billing.money(billing.MIN_AMOUNT)} dan {billing.money(billing.MAX_AMOUNT)} gacha bo‘lishi kerak.")
         return True
     done = billing.approve_payment(payment.id, amount, admin=admin)
     if done is None:
-        tg.safe("sendMessage", chat_id=admin.tg_id, text="Bu to‘lov allaqachon ko‘rib chiqilgan.")
+        _send("sendMessage", chat_id=admin.tg_id, text="Bu to‘lov allaqachon ko‘rib chiqilgan.")
     else:
         extra = (f" + promokod bonusi {billing.money(done.promo_bonus)} "
                  f"(promokod egasiga ham {billing.money(done.promo_bonus)})") if done.promo_bonus else ""
-        tg.safe("sendMessage", chat_id=admin.tg_id,
+        _send("sendMessage", chat_id=admin.tg_id,
                 text=(f"✅ To‘lov #{done.id}: {done.user.display_name or done.user.tg_id} hisobiga "
                       f"{billing.money(amount)}{extra} qo‘shildi. Balansi: {billing.money(done.user.balance)}."))
     return True
@@ -348,10 +378,10 @@ def handle_receipt(user, msg):
         data, _name = tg.download_file(file_id)
         payment = billing.create_payment(user, data, note=(msg.get("caption") or ""))
     except billing.ReceiptError as e:
-        tg.safe("sendMessage", chat_id=chat_id, text=str(e))
+        _send("sendMessage", chat_id=chat_id, text=str(e))
         return True
     except tg.TgError:
-        tg.safe("sendMessage", chat_id=chat_id, text="Rasmni qabul qilib bo‘lmadi. Qaytadan yuborib ko‘ring.")
+        _send("sendMessage", chat_id=chat_id, text="Rasmni qabul qilib bo‘lmadi. Qaytadan yuborib ko‘ring.")
         return True
     pct = BillingSettings.get().promo_percent
     lines = [f"Chekingiz qabul qilindi (#{payment.id}) va tekshirishga yuborildi.",
@@ -362,7 +392,7 @@ def handle_receipt(user, msg):
     elif pct:
         lines += ["", f"🎟 Do‘stingizning promokodi bo‘lsa, hozir kiriting — shu to‘lovga +{pct}% qo‘shiladi."]
         markup = {"inline_keyboard": [[{"text": "🎟 Promokodim bor", "callback_data": "promo:ask"}]]}
-    tg.safe("sendMessage", chat_id=chat_id, text="\n".join(lines), reply_markup=markup)
+    _send("sendMessage", chat_id=chat_id, text="\n".join(lines), reply_markup=markup)
     return True
 
 
@@ -380,6 +410,13 @@ def handle_update(update, webapp_url=""):
     user = upsert_user(sender)
     if user.is_blocked:
         return
+    _sent.keyboard = None
+    dispatch(user, msg, webapp_url)
+    ensure_menu(user, msg["chat"]["id"])  # eski menyu turgan bo'lsa — qayta /start bosmasa ham yangilanadi
+
+
+def dispatch(user, msg, webapp_url):
+    """Bitta xabarni tegishli bo'limga yo'naltiradi."""
     text = (msg.get("text") or "").strip()
     chat_id = msg["chat"]["id"]
     command = text.split()[0].split("@")[0].lower() if text.startswith("/") else ""
@@ -392,7 +429,7 @@ def handle_update(update, webapp_url=""):
     if msg.get("contact"):
         return handle_contact(user, msg)
     if text == BTN_BACK:
-        tg.safe("sendMessage", chat_id=chat_id, text="Asosiy menyu 👇", reply_markup=MENU)
+        _send("sendMessage", chat_id=chat_id, text="Asosiy menyu 👇", reply_markup=MENU)
         return
     if command == "/promokod" and len(text.split()) > 1:  # "/promokod 901234567" — do'stining kodini kiritish
         return enter_promo(user, chat_id, text.split(None, 1)[1])
