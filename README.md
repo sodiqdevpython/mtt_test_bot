@@ -33,7 +33,7 @@ Test oxirigacha ishlanib, natija **80% va undan yuqori** bo‘lsa, shu testga sa
 ## Hisobni to‘ldirish qanday ishlaydi
 
 1. Foydalanuvchi ilovadagi **Hisob** bo‘limida karta raqam(lar)ini ko‘radi va pul o‘tkazadi.
-2. Chek rasmini shu yerdan yuklaydi (yoki rasmni to‘g‘ridan-to‘g‘ri botga yuboradi).
+2. «Chek rasmini yuborish» tugmasini bosib rasmni tanlaydi — rasm tanlanishi bilan o‘zi yuboriladi, alohida «yuborish» tugmasi yo‘q (yoki rasmni to‘g‘ridan-to‘g‘ri botga yuboradi).
 3. Rasm barcha **to‘lov adminlari**ga Telegram orqali keladi: «✅ Tasdiqlash» va «❌ Rad etish» tugmalari bilan.
 4. Admin «Tasdiqlash»ni bosadi → bot summani so‘raydi → admin raqam yozadi (masalan `50000`) →
    shu summa foydalanuvchi balansiga qo‘shiladi va unga xabar boradi.

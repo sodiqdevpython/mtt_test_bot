@@ -478,3 +478,10 @@ body.has-qnav #app { padding-bottom: calc(108px + env(safe-area-inset-bottom)); 
 .promo-used small { display: block; color: var(--ok); font-weight: 650; font-size: .88rem; margin-top: 2px; }
 .promo-used .copy { background: var(--soft); color: var(--ink); }
 .paycard.promocard { background: linear-gradient(135deg, #1e7b3c, #175e2e); }
+
+/* ------------------------------------------------ chek rasmi: bitta tugma, tanlanishi bilan yuboriladi */
+.filebtn { display: flex; align-items: center; justify-content: center; margin: 14px 0 6px; font-size: 1.1rem; }
+.filebtn.sending { opacity: .65; pointer-events: none; }
+.pick-hint { margin: 0 2px 4px; text-align: center; color: var(--muted); font-size: .88rem; }
+.paynote.wait { margin: 12px 0 0; padding: 10px 14px; border-radius: 12px; background: #f6ecd7; color: #7a5216; font-weight: 600; }
+:root[data-theme="dark"] .paynote.wait { background: #3a2f18; color: var(--gold); }

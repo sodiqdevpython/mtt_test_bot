@@ -10,7 +10,8 @@
   const qnav = document.getElementById("qnav");
   const TABS = ["home", "me", "wallet"];
   const DEFAULT_COUNT = 10; // boshlash oynasida tanlangan turadigan savollar soni
-  const PING_MS = 45000;    // ilova ochiq turganda serverga "onlayn" belgisi yuboriladigan oraliq
+  const PICK_LABEL = "📷 Chek rasmini yuborish"; // Hisob sahifasidagi yagona tugma: rasm tanlanadi va o'zi yuboriladi
+  const PING_MS = 45000;   // ilova ochiq turganda serverga "onlayn" belgisi yuboriladigan oraliq
   const MONTHS = ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr"];
   const LETTERS = ["A", "B", "C", "D"];
   const FONT_STEPS = [1, 1.15, 1.3];
@@ -760,6 +761,7 @@
   function renderWallet() {
     const w = state.wallet, a = w.account;
     const approx = a.price ? Math.floor(a.balance / a.price) : 0;
+    const waiting = w.payments.filter((p) => p.status === "pending").length; // tekshirilayotgan cheklar
     const cards = w.cards.length ? w.cards.map((c) => `
       <div class="paycard">
         <div class="pc-top"><span>${esc(c.bank || "Karta")}</span></div>
@@ -795,17 +797,18 @@
           <h2>Hisobni to‘ldirish</h2>
           <ol class="steps">
             <li>Quyidagi kartalardan biriga istalgan summani o‘tkazing.</li>
-            <li>To‘lov chekining rasmini (skrinshot) shu yerdan yuboring.</li>
+            <li>Pastdagi tugmani bosib, to‘lov chekining rasmini (skrinshot) tanlang — u o‘zi yuboriladi.</li>
             <li>Admin tasdiqlagach, pul hisobingizga tushadi va sizga xabar keladi.</li>
           </ol>
           ${w.note ? `<p class="paynote">${esc(w.note)}</p>` : ""}
           ${cards}
           ${w.promo ? `<div class="promo" id="promoBox">${promoInner(w.promo)}</div>` : ""}
-          <label class="btn ghost filebtn" id="pick">
+          ${waiting ? `<p class="paynote wait">⏳ ${waiting} ta chekingiz tekshirilmoqda. Admin tasdiqlagach, pul hisobingizga tushadi va sizga xabar keladi.</p>` : ""}
+          <label class="btn filebtn" id="pick">
             <input type="file" id="receipt" accept="image/*" hidden>
-            <span id="pickLabel">Chek rasmini tanlash</span>
+            <span id="pickLabel">${PICK_LABEL}</span>
           </label>
-          <button class="btn" data-act="send-receipt" id="sendReceipt" disabled>Chekni yuborish</button>
+          <p class="pick-hint">Rasm tanlanishi bilan avtomatik yuboriladi</p>
         </section>
         ${pays}
         ${myPromoHtml(w.promo)}
@@ -861,26 +864,32 @@
     }
   }
 
-  async function sendReceipt(btn) {
-    const input = document.getElementById("receipt");
-    const file = input && input.files && input.files[0];
+  // Chek rasmi tanlanishi bilan o'zi yuboriladi — alohida "yuborish" tugmasi yo'q (ko'pchilik uni bosmay qolardi)
+  async function sendReceipt(input) {
+    const file = input.files && input.files[0];
     if (!file || state.busy) return;
-    if (file.size > 8 * 1024 * 1024) return toast("Rasm hajmi 8 MB dan oshmasligi kerak.");
+    const pick = document.getElementById("pick");
+    const label = document.getElementById("pickLabel");
+    const reset = () => {
+      input.value = ""; // shu rasmni qayta tanlasa ham yana ishlashi uchun
+      if (pick) pick.classList.remove("sending");
+      if (label) label.textContent = PICK_LABEL;
+    };
+    if (file.size > 8 * 1024 * 1024) { reset(); return toast("Rasm hajmi 8 MB dan oshmasligi kerak."); }
     state.busy = true;
-    btn.disabled = true;
-    btn.textContent = "Yuborilmoqda…";
+    if (pick) pick.classList.add("sending");
+    if (label) label.textContent = "Yuborilmoqda…";
     const form = new FormData();
     form.append("receipt", file);
     try {
       await api("payments/", form);
       haptic("success");
-      toast("Chek yuborildi. Tasdiqlanishini kuting.");
+      toast("✅ Chek yuborildi. Tasdiqlanishini kuting.");
       state.busy = false;
       return showWallet();
     } catch (e) {
       state.busy = false;
-      btn.disabled = false;
-      btn.textContent = "Chekni yuborish";
+      reset();
       if (e.detail) return toast(e.detail);
       fail(e);
     }
@@ -922,7 +931,6 @@
     else if (act === "exammix") openSheet(null, "exam");
     else if (act === "wallet") showWallet();
     else if (act === "copy") copyText(el.dataset.copy, el);
-    else if (act === "send-receipt") sendReceipt(el);
     else if (act === "promo-apply") {
       const input = document.getElementById("promo");
       const code = input ? input.value.trim() : "";
@@ -954,14 +962,9 @@
     else showHome();
   });
 
-  // Chek rasmi tanlanganda tugma faollashadi
+  // Chek rasmi tanlanishi bilan darhol yuboriladi
   app.addEventListener("change", (e) => {
-    if (e.target.id !== "receipt") return;
-    const file = e.target.files && e.target.files[0];
-    const label = document.getElementById("pickLabel");
-    const send = document.getElementById("sendReceipt");
-    if (label) label.textContent = file ? "Tanlandi: " + file.name : "Chek rasmini tanlash";
-    if (send) send.disabled = !file;
+    if (e.target.id === "receipt") sendReceipt(e.target);
   });
 
   sheetRoot.addEventListener("click", (e) => {
