@@ -42,7 +42,9 @@ odamga xabar yuborishga ruxsat bermaydi). Adminlikdan chiqarish: ro‘yxatda bel
 
 ## Botdagi menyu
 
-Chatning pastida doim ikkita tugma turadi (ilovani ochmasdan ham ishlaydi):
+Chatning pastida doim menyu turadi:
+
+- **📝 Test ishlash** (`/test`) — tepada, butun qatorni egallagan asosiy tugma. Bosilganda bot «Testni ochish» tugmali xabar yuboradi. (Telegram klaviatura tugmasidan to‘g‘ridan-to‘g‘ri ochilgan Web App'ga foydalanuvchi ma’lumotini bermaydi, shuning uchun ilova xabar ostidagi tugma orqali ochiladi.)
 
 - **💳 Hisobni to‘ldirish** (`/tolov`) — balans, karta raqam(lar)i (ustiga bosilsa nusxalanadi) va ko‘rsatma;
   shundan keyin foydalanuvchi chek rasmini shu chatga yuboradi.
@@ -53,7 +55,6 @@ Chatning pastida doim ikkita tugma turadi (ilovani ochmasdan ham ishlaydi):
 - **Oylik testlar** — har bir oy alohida tugma: «Sentabr oyi testlari», «Oktabr oyi testlari».
   Savollari `savollar/0.1.xlsx`, `savollar/0.2.xlsx` (yangi oy — `0.3.xlsx`; nomi `quiz/topic_titles.py` da).
 - **Oylar aralashi** («Sentabr–Oktabr aralash») — barcha oylik to‘plamlardan aralash savollar; yangi oy qo‘shilsa, nomi o‘zi yangilanadi.
-- **Test ishlash** — bosh sahifaning eng tepasidagi katta tugma: oylar aralashidan test boshlaydi.
 - **Qiyin savollar** — har bir oylik to‘plamda eng qiyin 20% savol belgilangan (eng uzun savollar; to‘g‘ri javobi
   eng uzun variant bo‘lmasa — yana qiyinroq hisoblanadi). Oylik test yoki oylar aralashidan tuzilgan har bir testning
   20% qismi shu qiyin savollardan olinadi (10 ta savoldan 2 tasi). Belgini admin panelda o‘zgartirish mumkin:

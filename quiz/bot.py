@@ -17,11 +17,17 @@ from .models import BillingSettings, Payment, TelegramUser
 
 BUTTON_TEXT = "📝 Testni ochish"
 ASKING_LOCK = timedelta(minutes=3)  # admin "Tasdiqlash"ni bosgach, summa yozishi uchun ajratilgan vaqt
+BTN_TEST = "📝 Test ishlash"
 BTN_TOPUP = "💳 Hisobni to‘ldirish"
 BTN_BALANCE = "💰 Balansim"
-# Chatning pastida doim turadigan menyu (yozish maydoni o'rnida)
-MENU = {"keyboard": [[{"text": BTN_TOPUP}, {"text": BTN_BALANCE}]], "resize_keyboard": True, "is_persistent": True}
-COMMANDS = [{"command": "start", "description": "Testlarni ochish"},
+# Chatning pastida doim turadigan menyu (yozish maydoni o'rnida): tepada butun qatorni egallagan asosiy tugma.
+# Eslatma: klaviatura tugmasi Web App'ni to'g'ridan-to'g'ri ocha olmaydi — Telegram bunday ochilishda foydalanuvchi
+# ma'lumotini (initData) bermaydi, ilova uni taniy olmaydi. Shu sababli tugma bosilganda bot "Testni ochish"
+# tugmali xabar yuboradi (send_test).
+MENU = {"keyboard": [[{"text": BTN_TEST}], [{"text": BTN_TOPUP}, {"text": BTN_BALANCE}]],
+        "resize_keyboard": True, "is_persistent": True}
+COMMANDS = [{"command": "start", "description": "Boshlash"},
+            {"command": "test", "description": "Test ishlash"},
             {"command": "tolov", "description": "Hisobni to‘ldirish"},
             {"command": "balans", "description": "Balansim"}]
 
@@ -66,6 +72,22 @@ def send_welcome(user, chat_id, webapp_url):
     if webapp_url:
         tg.safe("sendMessage", chat_id=chat_id, reply_markup=open_button(webapp_url),
                 text="💪 Imkoniyatingizni sinab ko‘ring — testni boshlash uchun tugmani bosing 👇")
+
+
+def send_test(user, chat_id, webapp_url):
+    """Menyudagi "Test ishlash" tugmasi: testlar ilovasini ochadigan tugmali xabar."""
+    if not webapp_url:
+        tg.safe("sendMessage", chat_id=chat_id, text="Testlar hozircha ochilmayapti. Birozdan keyin urinib ko‘ring.",
+                reply_markup=MENU)
+        return
+    lines = ["🎯 O‘zingizni sinab ko‘ring — necha ball to‘play olasiz?"]
+    if not user.unlimited:
+        if user.free_left:
+            lines.append(f"🎁 Bepul savollar: {user.free_left} ta")
+        elif user.balance < BillingSettings.get().price:
+            lines.append(f"Hisobingizda mablag‘ yetarli emas — «{BTN_TOPUP}» orqali to‘ldiring.")
+    lines.append("Boshlash uchun tugmani bosing 👇")
+    tg.safe("sendMessage", chat_id=chat_id, text="\n".join(lines), reply_markup=open_button(webapp_url))
 
 
 # ------------------------------------------------------------------ foydalanuvchi: hisob menyusi
@@ -248,6 +270,8 @@ def handle_update(update, webapp_url=""):
     text = (msg.get("text") or "").strip()
     chat_id = msg["chat"]["id"]
     command = text.split()[0].split("@")[0].lower() if text.startswith("/") else ""
+    if text == BTN_TEST or command == "/test":
+        return send_test(user, chat_id, webapp_url)
     if text == BTN_TOPUP or command == "/tolov":
         return send_topup(user, chat_id)
     if text == BTN_BALANCE or command == "/balans":
