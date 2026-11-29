@@ -11,9 +11,9 @@ from html import escape
 from django.conf import settings
 from django.utils import timezone
 
-from . import billing, promo, tg
+from . import billing, promo, tg, track
 from .auth import upsert_user
-from .models import BillingSettings, Payment, TelegramUser
+from .models import BillingSettings, Payment, TelegramUser, TopupVisit
 
 BUTTON_TEXT = "📝 Testni ochish"
 ASKING_LOCK = timedelta(minutes=3)  # admin "Tasdiqlash"ni bosgach, summa yozishi uchun ajratilgan vaqt
@@ -137,6 +137,7 @@ def send_balance(user, chat_id):
 
 
 def send_topup(user, chat_id):
+    track.topup(user, TopupVisit.BOT)
     cards = billing.cards_payload()
     if not cards:
         tg.safe("sendMessage", chat_id=chat_id, reply_markup=MENU,

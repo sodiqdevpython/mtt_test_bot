@@ -14,9 +14,9 @@ from rest_framework.decorators import api_view, parser_classes
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 
-from . import billing, hard, presence, promo
+from . import billing, hard, presence, promo, track
 from .models import (BillingSettings, Module, Payment, Question, QuestionExplanation, QuizSession,
-                     SessionQuestion, Topic)
+                     SessionQuestion, Topic, TopupVisit)
 from .serializers import AnswerSerializer, StartSessionSerializer
 
 STATIC_DIR = Path(__file__).resolve().parent / "static" / "quiz"
@@ -110,6 +110,7 @@ def open_question(s, index, user):
 
 
 def payment_required(user):
+    track.topup(user, TopupVisit.NO_MONEY)
     user.refresh_from_db()
     return Response({"code": "payment_required", "detail": "Hisobingizda mablag‘ yetarli emas.",
                      "account": billing.account_payload(user)}, status=402)
@@ -445,6 +446,10 @@ def payment_payload(p):
 def account(request):
     """Hisob holati, to'lov kartalari va foydalanuvchining oxirgi cheklari."""
     user = request.user
+    # kim hisobni to'ldirishga kirganini yozib boramiz (?from=tab|paywall; refresh — chek yuborilgandan keyingi yangilash)
+    came_from = request.query_params.get("from", "tab")
+    if came_from != "refresh":
+        track.topup(user, TopupVisit.WEB_PAYWALL if came_from == "paywall" else TopupVisit.WEB_TAB)
     spent = (SessionQuestion.objects.filter(session__user=user, cost__gt=0)
              .aggregate(n=Count("id"), total=Sum("cost")))
     return Response({

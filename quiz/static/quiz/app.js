@@ -740,12 +740,14 @@
       </div>`;
   }
 
-  async function showWallet() {
+  // from: "tab" (bo'lim ochildi), "paywall" (mablag' yetarli emas oynasidan), "refresh" (chek yuborilgach yangilash)
+  async function showWallet(from) {
+    from = typeof from === "string" ? from : "tab";
     setScreen("wallet");
     if (state.wallet) renderWallet(); else loading();
     window.scrollTo(0, 0);
     let r;
-    try { r = await api("account/"); } catch (e) { return fail(e, showWallet); }
+    try { r = await api("account/?from=" + from); } catch (e) { return fail(e, () => showWallet(from)); }
     if (state.screen !== "wallet") return;
     state.wallet = r;
     renderWallet();
@@ -886,7 +888,7 @@
       haptic("success");
       toast("✅ Chek yuborildi. Tasdiqlanishini kuting.");
       state.busy = false;
-      return showWallet();
+      return showWallet("refresh");
     } catch (e) {
       state.busy = false;
       reset();
@@ -972,7 +974,7 @@
     if (!s) return;
     if (e.target.classList.contains("overlay")) return closeSheet();
     const actEl = e.target.closest("[data-act]");
-    if (actEl && actEl.dataset.act === "wallet") { closeSheet(); return showWallet(); }
+    if (actEl && actEl.dataset.act === "wallet") { closeSheet(); return showWallet("paywall"); }
     if (actEl && actEl.dataset.act === "sheet-x") return closeSheet();
     const pick = e.target.closest("[data-pick]");
     if (pick) { const t = findTopic(+pick.dataset.pick); if (t) openSheet(t); return; }

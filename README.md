@@ -57,6 +57,12 @@ Bitta foydalanuvchida bir vaqtda ko‘pi bilan 3 ta tekshirilmagan chek bo‘lis
 yetib bormasa, admin panel ogohlantiradi — u odam botga kirib `/start` bosishi kerak (Telegram botga o‘zi yozmagan
 odamga xabar yuborishga ruxsat bermaydi). Adminlikdan chiqarish: ro‘yxatda belgilab, «Tanlanganlarni adminlikdan chiqarish».
 
+## Hisobni to‘ldirishga kirganlar
+
+Kim to‘lov qilmoqchi bo‘lgani yozib boriladi: botda «Hisobni to‘ldirish» tugmasi bosilganda, ilovada «Hisob» bo‘limi ochilganda (alohida — «mablag‘ yetarli emas» oynasidagi tugmadan) va mablag‘i tugab to‘lov oynasi chiqqanda. 10 daqiqa ichidagi takroriy kirishlar bitta yozuvda sanaladi.
+
+Admin panelda **Hisobni to‘ldirishga kirganlar**: foydalanuvchi, aloqa (username, telefon, Telegram ID), qayerdan, qachon, shundan keyin chek yuborgan-yubormagani va balansi. **«Chek yubormaganlar»** filtri — kirgan, lekin shundan keyin chek yubormaganlar (masalan, pul o‘tkazib, chekni yuborishni unutganlar).
+
 ## Yangilik yuborish
 
 Admin panelda **Yangilik yuborish → Qo‘shish**: matn yoziladi, «Kimga» tanlanadi va saqlanadi — bot xabarni tarqatadi (sekundiga ~20 ta). «Sinov: faqat to‘lov adminlariga» bilan avval ko‘rinishini tekshirib, keyin ro‘yxatda shu yangilikni belgilab «Shu xabarni HAMMAGA yuborish» amalini bosish mumkin. Ro‘yxatda nechta odamga yetib borgani ko‘rinadi (botni bloklaganlarga yetib bormaydi). Server qayta ishga tushib, yuborish to‘xtab qolsa — «To‘xtab qolgan yuborishni davom ettirish» amali qolgan joyidan davom ettiradi; yangilikni o‘chirish yuborishni to‘xtatadi.

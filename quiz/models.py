@@ -316,3 +316,27 @@ class Broadcast(models.Model):
 
     def __str__(self):
         return self.text[:60]
+
+
+class TopupVisit(models.Model):
+    """Foydalanuvchi hisobni to'ldirish joyiga kirgani (quiz/track.py). Chek yubormaganlarni topish uchun."""
+    BOT, WEB_TAB, WEB_PAYWALL, NO_MONEY = "bot", "tab", "paywall", "empty"
+    SOURCES = [(BOT, "Bot: «Hisobni to‘ldirish» tugmasi"),
+               (WEB_TAB, "Ilova: «Hisob» bo‘limi"),
+               (WEB_PAYWALL, "Ilova: «mablag‘ yetarli emas» oynasidagi tugma"),
+               (NO_MONEY, "Ilova: mablag‘ tugadi (to‘lov oynasi chiqdi)")]
+
+    user = models.ForeignKey(TelegramUser, verbose_name="Foydalanuvchi", related_name="topup_visits",
+                             on_delete=models.CASCADE)
+    source = models.CharField("Qayerdan", max_length=8, choices=SOURCES)
+    created_at = models.DateTimeField("Kirgan vaqti", auto_now_add=True, db_index=True)
+    last_at = models.DateTimeField("Oxirgi marta")
+    count = models.PositiveIntegerField("Necha marta", default=1)  # 10 daqiqa ichidagi takroriy kirishlar
+
+    class Meta:
+        verbose_name = "Hisobni to‘ldirishga kirish"
+        verbose_name_plural = "Hisobni to‘ldirishga kirganlar"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.user} — {self.get_source_display()}"

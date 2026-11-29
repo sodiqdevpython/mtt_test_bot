@@ -2,13 +2,13 @@ from django import forms
 from django.contrib import admin, messages
 from django.db import transaction
 from django.urls import reverse
-from django.db.models import Count, Q
+from django.db.models import Count, Exists, OuterRef, Q
 from django.utils import timezone
 from django.utils.html import format_html
 
 from . import billing, broadcast, presence, tg
 from .models import (BillingSettings, Broadcast, Card, Module, Payment, PaymentAdminProfile, Question,
-                     QuestionExplanation, QuizSession, SessionQuestion, TelegramUser, Topic)
+                     QuestionExplanation, QuizSession, SessionQuestion, TelegramUser, Topic, TopupVisit)
 
 
 class ReadOnlyInline(admin.TabularInline):
@@ -398,6 +398,70 @@ class PaymentAdmin(admin.ModelAdmin):
         elif obj.status == Payment.REJECTED:
             billing.reject_payment(obj.pk, reason=obj.reject_reason)
             messages.warning(request, "Chek rad etildi, foydalanuvchiga xabar yuborildi.")
+
+
+# ------------------------------------------------------------------ hisobni to'ldirishga kirganlar
+
+
+class ReceiptAfterFilter(admin.SimpleListFilter):
+    title = "chek"
+    parameter_name = "receipt"
+
+    def lookups(self, request, model_admin):
+        return [("no", "Chek yubormaganlar"), ("yes", "Chek yuborganlar")]
+
+    def queryset(self, request, queryset):
+        if self.value() == "no":
+            return queryset.filter(_sent=False)
+        if self.value() == "yes":
+            return queryset.filter(_sent=True)
+        return queryset
+
+
+@admin.register(TopupVisit)
+class TopupVisitAdmin(admin.ModelAdmin):
+    """Kim hisobni to'ldirish joyiga kirgan (botda tugmani bosgan, ilovada «Hisob»ni ochgan yoki mablag'i tugagan).
+    «Chek yubormaganlar» filtri — kirgan, lekin shundan keyin chek yubormaganlar (masalan, pul o'tkazib, chekni unutganlar)."""
+    list_display = ("user_link", "contact", "source", "created_at", "count", "receipt_after", "balance")
+    list_filter = (ReceiptAfterFilter, "source", "created_at")
+    search_fields = ("user__first_name", "user__last_name", "user__username", "user__tg_id", "user__phone")
+    list_select_related = ("user",)
+    date_hierarchy = "created_at"
+    list_per_page = 100
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def get_queryset(self, request):
+        later = Payment.objects.filter(user=OuterRef("user"), created_at__gte=OuterRef("created_at"))
+        return super().get_queryset(request).annotate(_sent=Exists(later))
+
+    @admin.display(description="Foydalanuvchi", ordering="user__first_name")
+    def user_link(self, obj):
+        url = reverse("admin:quiz_telegramuser_change", args=[obj.user_id])
+        return format_html('<a href="{}">{}</a>', url, obj.user.display_name or obj.user.tg_id)
+
+    @admin.display(description="Aloqa")
+    def contact(self, obj):
+        u = obj.user
+        parts = []
+        if u.username:
+            parts.append(format_html('<a href="https://t.me/{0}" target="_blank" rel="noopener">@{0}</a>', u.username))
+        if u.phone:
+            parts.append(format_html("+{}", u.phone))
+        parts.append(format_html("ID {}", u.tg_id))
+        return format_html(" · ".join("{}" for _ in parts), *parts)
+
+    @admin.display(description="Shundan keyin chek", boolean=True, ordering="_sent")
+    def receipt_after(self, obj):
+        return obj._sent
+
+    @admin.display(description="Balans", ordering="user__balance")
+    def balance(self, obj):
+        return billing.money(obj.user.balance)
 
 
 # ------------------------------------------------------------------ yangilik yuborish
