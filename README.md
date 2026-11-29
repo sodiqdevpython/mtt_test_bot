@@ -104,16 +104,18 @@ Excel fayl nomi mavzu kodi bilan boshlanishi kerak (`1.1 ...xlsx`). Ustunlar:
 
 Loyiha `/home/mtt_test_bot` papkasida, alohida `mttbot` foydalanuvchisi nomidan ishlaydi — eski bot
 (`/home/maktabgacha_talim_test`, `:8443`) bilan yonma-yon, bir-biriga xalaqit bermaydi.
-Manzil: `https://testdor.uz:8444` (admin panel — `https://testdor.uz:8444/admin/`).
+Manzil: `https://app.mtttestbot.xyz` (admin panel — `https://app.mtttestbot.xyz/admin/`).
+
+Sayt internetga **Cloudflare Tunnel** orqali chiqadi: `cloudflared` xizmati (tunnel `mtt_test`) `app.mtttestbot.xyz` ni serverdagi `http://localhost:8444` ga uzatadi. HTTPS sertifikati Cloudflare tomonda — serverda sertifikat ham, ochiq port ham yo‘q (gunicorn faqat `127.0.0.1` da tinglaydi).
 
 | Nima | Qayerda |
 |------|---------|
-| Sayt + API (gunicorn, HTTPS :8444) | `systemctl status mtt-web` |
+| Sayt + API (gunicorn, `127.0.0.1:8444`) | `systemctl status mtt-web` |
+| Cloudflare Tunnel | `systemctl status cloudflared` |
 | Telegram bot | `systemctl status mtt-bot` |
-| Sozlamalar (bot tokeni shu yerda) | `/home/mtt_test_bot/.env` |
+| Sozlamalar (bot tokeni, `WEBAPP_URL` shu yerda) | `/home/mtt_test_bot/.env` |
 | Baza va chek rasmlari | `/home/mtt_test_bot/db.sqlite3`, `/home/mtt_test_bot/media/` |
 | Loglar | `journalctl -u mtt-web -f`, `journalctl -u mtt-bot -f` |
-| Sertifikat | eski loyiha bilan umumiy (`quizbot-cert-renew.timer` ikkalasini yangilaydi) |
 
 Bot tokenini qo‘yish yoki almashtirish: `.env` dagi `BOT_TOKEN=` qatorini to‘ldiring, keyin
 
