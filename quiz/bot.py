@@ -71,9 +71,9 @@ def bot_description():
     """Bot profilidagi matn — foydalanuvchi botni birinchi ochganda (hali /start bosmasdan) ko'radi."""
     free = BillingSettings.get().free_questions
     return ("🎯 Imtihonga tayyormisiz? O‘zingizni sinab ko‘ring!\n\n"
-            "Imtihonlarda tushgan savollar va mavzular bo‘yicha testlar. "
-            "Necha ball olishingizni hoziroq bilib oling"
-            + (f" — dastlabki {free} ta savol bepul.\n\n" if free else ".\n\n")
+            "📚 Mavzular bo‘yicha testlar — bepul.\n"
+            "📝 Imtihonda tushgan (oylik) savollar"
+            + (f" — dastlabki {free} tasi bepul.\n\n" if free else ".\n\n")
             + "Boshlash uchun «Start» tugmasini bosing 👇")
 
 
@@ -93,11 +93,12 @@ def welcome_text(user):
              "Imtihonlarda tushgan savollar va mavzular bo‘yicha testlar — "
              "necha ball olishingizni hoziroq bilib oling.", ""]
     if user.unlimited:
-        lines.append("Sizga testlar bepul.")
+        lines.append("Sizga barcha testlar bepul.")
     else:
+        lines.append("📚 Mavzular bo‘yicha testlar — bepul.")
+        lines.append(f"📝 Oylik (imtihonda tushgan) testlarda 1 ta savol — {billing.money(cfg.price)}.")
         if user.free_left:
-            lines.append(f"🎁 Sizda {user.free_left} ta bepul savol bor — sinab ko‘rish uchun ayni muddao.")
-        lines.append(f"1 ta savol — {billing.money(cfg.price)}.")
+            lines.append(f"🎁 Oylik testlardan {user.free_left} ta savol sizga bepul — sinab ko‘ring.")
         if cfg.bonus_percent:
             lines.append(f"💰 Natijangiz {cfg.bonus_threshold}% va undan yuqori bo‘lsa, testga sarflangan pulning "
                          f"{cfg.bonus_percent}% qismi hisobingizga qaytadi.")
@@ -120,10 +121,11 @@ def send_test(user, chat_id, webapp_url):
         return
     lines = ["🎯 O‘zingizni sinab ko‘ring — necha ball to‘play olasiz?"]
     if not user.unlimited:
+        lines.append("📚 Mavzular bo‘yicha testlar — bepul.")
         if user.free_left:
-            lines.append(f"🎁 Bepul savollar: {user.free_left} ta")
+            lines.append(f"🎁 Oylik testlardan bepul savollar: {user.free_left} ta")
         elif user.balance < BillingSettings.get().price:
-            lines.append(f"Hisobingizda mablag‘ yetarli emas — «{BTN_TOPUP}» orqali to‘ldiring.")
+            lines.append(f"📝 Oylik testlar uchun hisobni «{BTN_TOPUP}» orqali to‘ldiring.")
     lines.append("Boshlash uchun tugmani bosing 👇")
     _send("sendMessage", chat_id=chat_id, text="\n".join(lines), reply_markup=open_button(webapp_url))
 
@@ -142,9 +144,10 @@ def balance_lines(user):
         return ["Sizga testlar bepul — pul yechilmaydi."]
     lines = [f"💰 Balans: <b>{billing.money(user.balance)}</b>"]
     if user.free_left:
-        lines.append(f"🎁 Bepul savollar: {user.free_left} ta")
-    lines.append(f"1 ta savol — {billing.money(cfg.price)}"
+        lines.append(f"🎁 Oylik testlardan bepul savollar: {user.free_left} ta")
+    lines.append(f"Oylik testlarda 1 ta savol — {billing.money(cfg.price)}"
                  + (f" (balans {user.balance // cfg.price} ta savolga yetadi)" if cfg.price and user.balance >= cfg.price else ""))
+    lines.append("📚 Mavzular bo‘yicha testlar — bepul")
     return lines
 
 
@@ -159,9 +162,10 @@ def send_balance(user, chat_id):
                      else "Oxirgi chek: ❌ qabul qilinmadi")
     can_answer = billing.account_payload(user)["can_answer"]
     lines += ["", "🎯 Bugun necha ball to‘play olasiz? O‘zingizni sinab ko‘ring!" if can_answer
-              else f"Tayyorgarlikni davom ettirish uchun hisobingizni to‘ldiring — «{BTN_TOPUP}»."]
+              else f"Oylik testlarni davom ettirish uchun hisobingizni to‘ldiring — «{BTN_TOPUP}»."]
+    # mavzular bo'yicha testlar bepul — "Testni ochish" tugmasi doim turadi
     _send("sendMessage", chat_id=chat_id, text="\n".join(lines), parse_mode="HTML",
-            reply_markup=open_button(settings.WEBAPP_URL) if can_answer else MENU)
+          reply_markup=open_button(settings.WEBAPP_URL) or MENU)
 
 
 def send_topup(user, chat_id):

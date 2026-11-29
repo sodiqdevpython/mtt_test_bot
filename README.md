@@ -6,6 +6,7 @@ Backend — Django + Django REST Framework, baza — SQLite.
 
 ## Hisob-kitob qoidalari
 
+- **Mavzular bo‘yicha testlar va «Aralash test» — hamma uchun bepul.** Pullik faqat oylik («imtihonda tushgan») to‘plamlar va oylar aralashi. Quyidagi narx, bepul savollar va bonus qoidalari faqat ularga tegishli. «Aralash test»ga oylik savollar tushmaydi.
 - **1 ta savol — 500 so‘m.** Pul savol foydalanuvchiga **birinchi marta ko‘rsatilganda** yechiladi — javob berish shart emas (aks holda savollarni bepul varaqlab chiqish mumkin bo‘lardi). Ko‘rilgan savolga qaytish, unga javob berish va «Mashq» rejimidagi qayta urinishlar — qo‘shimcha haqsiz. Savollar oldindan yuklab qo‘yilmaydi.
 - **Yangi foydalanuvchiga 3 ta savol bepul.**
 - Bepul savollar tugab, balans yetmasa — keyingi savol ko‘rsatilmaydi (yangi test ham boshlanmaydi) va «Hisobni to‘ldirish» oynasi chiqadi.

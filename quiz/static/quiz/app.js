@@ -231,9 +231,10 @@
         ${examMix}
         <button class="hero" data-act="mixed">
           <span class="ico">${ICON.mix}</span>
-          <span class="tx"><b>Aralash test</b><small>Barcha mavzulardan</small></span>
+          <span class="tx"><b>Aralash test</b><small>Barcha mavzulardan · bepul</small></span>
           ${ICON.chev}
         </button>
+        ${modules ? '<p class="free-note">📚 Mavzular bo‘yicha testlar — bepul</p>' : ""}
         ${modules}
       </div>`;
   }
@@ -288,7 +289,8 @@
   // topic — mavzu yoki to'plam; topic yo'q bo'lsa aralash test: pool "all" (hammasidan) yoki "exam" (oylar aralash)
   function openSheet(topic, pool) {
     const examMix = !topic && pool === "exam" && state.home.exam_mix;
-    const max = topic ? topic.count : examMix ? examMix.count : state.home.total;
+    const max = topic ? topic.count : examMix ? examMix.count : (state.home.mixed_total || state.home.total);
+    const paid = topic ? !!topic.exam : !!examMix; // pullik faqat oylik to'plamlar va oylar aralashi
     const sheet = {
       topic,
       pool: examMix ? "exam" : "all",
@@ -308,7 +310,7 @@
           <div class="grab"></div>
           <h3>${esc(topic ? (topic.group ? topic.group + " — " + topic.title : topic.title) : examMix ? examMix.title : "Aralash test")}</h3>
           <p class="sub">${topic ? (topic.exam || topic.group ? "Imtihonda tushgan savollar" : esc(topic.code) + "-mavzu") + " · " + max + " ta savol" : examMix ? "Barcha oylarda tushgan savollardan aralash" : "Barcha mavzulardan aralash savollar"}</p>
-          ${priceNote()}
+          ${priceNote(paid)}
 
           <p class="label">Savollar soni</p>
           <div class="stepper">
@@ -338,9 +340,10 @@
   }
 
   // Boshlash oynasidagi narx eslatmasi: "1 ta savol — 500 so‘m · Hisobingizda: 12 500 so‘m"
-  function priceNote() {
+  function priceNote(paid) {
     const a = state.account;
     if (!a || a.unlimited) return "";
+    if (!paid) return '<p class="price-note gift">📚 Bu test bepul — hisobingizdan pul yechilmaydi</p>';
     const have = a.free_left > 0 ? `Bepul savollar: ${a.free_left} ta` : `Hisobingizda: ${money(a.balance)}`;
     const b = a.bonus;
     return `<p class="price-note">1 ta savol — ${money(a.price)} · <span>${have}</span></p>`
@@ -445,7 +448,7 @@
         <div class="qbar">
           <button class="close" data-act="exit" aria-label="Chiqish">${ICON.close}</button>
           <div class="count"><span id="pos"></span> <small>/ ${s.total}</small></div>
-          <span class="qbal" data-balance>${esc(balanceLabel())}</span>
+          ${state.session.paid === false ? '<span class="qbal free">Bepul</span>' : `<span class="qbal" data-balance>${esc(balanceLabel())}</span>`}
         </div>
         <div class="progress"><i id="bar"></i></div>
         <div class="qwrap" id="qwrap"></div>
@@ -733,7 +736,7 @@
         <div class="sheet paywall" role="dialog" aria-modal="true">
           <div class="grab"></div>
           <h3>Hisobingizda mablag‘ yetarli emas</h3>
-          <p class="sub">Davom etish uchun hisobingizni to‘ldiring.<br>1 ta savol — ${money(a.price)}. Hozir hisobingizda: ${money(a.balance)}.</p>
+          <p class="sub">Oylik testlarni davom ettirish uchun hisobingizni to‘ldiring.<br>1 ta savol — ${money(a.price)}. Hozir hisobingizda: ${money(a.balance)}.<br>Mavzular bo‘yicha testlar — bepul.</p>
           <button class="btn" data-act="wallet">Hisobni to‘ldirish</button>
           <button class="btn ghost" data-act="sheet-x">Yopish</button>
         </div>
@@ -787,7 +790,7 @@
       </section>` : "";
     app.innerHTML = `
       <div class="screen">
-        <header class="top"><div><h1>Hisob</h1><p>1 ta savol — ${money(a.price)}</p></div></header>
+        <header class="top"><div><h1>Hisob</h1><p>Oylik testlarda 1 ta savol — ${money(a.price)}</p></div></header>
         <div class="balance">
           <span>Balans</span>
           <b>${a.unlimited ? "Cheksiz" : money(a.balance)}</b>

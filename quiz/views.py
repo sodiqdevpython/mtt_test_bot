@@ -35,10 +35,21 @@ def first_unanswered(s):
     return s.items.filter(answered=False).order_by("index").values_list("index", flat=True).first()
 
 
+def is_paid_topic(topic):
+    """Pullik faqat oylik ("tushgan testlar") to'plamlari; mavzular bo'yicha savollar hamma uchun bepul."""
+    return topic is not None and topic.module.display == Module.BUTTONS
+
+
+def is_paid_session(s):
+    """Test pullikmi: oylik to'plam yoki oylar aralashi (label faqat shunda qo'yiladi)."""
+    return bool(s.label) if s.is_mixed or s.topic_id is None else is_paid_topic(s.topic)
+
+
 def session_payload(s):
     """position — javob berilgan savollar soni; current — javob berilmagan birinchi savol."""
     return {"id": s.id, "mode": s.mode, "total": s.total, "position": s.position,
             "title": s.title, "topic": None if s.is_mixed else s.topic_id, "mixed": s.is_mixed,
+            "paid": is_paid_session(s),
             "done": s.is_complete, "closed": s.finished_at is not None,
             "current": None if s.is_complete else first_unanswered(s)}
 
@@ -96,12 +107,16 @@ def open_question(s, index, user):
     chiqish mumkin bo'lardi. Qaytaradi: True — ko'rsatish mumkin; False — mablag' yetmaydi yoki test yopilgan.
     """
     with transaction.atomic():
-        item = SessionQuestion.objects.select_for_update().filter(session=s, index=index).first()
+        item = (SessionQuestion.objects.select_for_update().select_related("question__topic__module")
+                .filter(session=s, index=index).first())
         if item is None or item.cost is not None:
             return True  # yo'q savol (404 ni chaqiruvchi qaytaradi) yoki haqi allaqachon olingan
         if s.finished_at:
             return False  # yopilgan testning ko'rilmagan savollari ochilmaydi
-        cost = billing.charge_question(user.pk)
+        if not is_paid_topic(item.question.topic):
+            cost = 0  # mavzu savoli — bepul (bepul savollar hisobidan ham yechilmaydi)
+        else:
+            cost = billing.charge_question(user.pk)
         if cost is None:
             return False
         item.cost = cost
@@ -137,6 +152,8 @@ def pick_mixed(n, exam_only=False):
     pool = Question.objects.filter(is_active=True, topic__is_active=True)
     if exam_only:
         pool = pool.filter(topic__module__display=Module.BUTTONS)
+    else:  # umumiy aralash test — faqat (bepul) mavzu savollaridan; oylik savollar unga tushmaydi
+        pool = pool.exclude(topic__module__display=Module.BUTTONS)
     rows = (pool.order_by("topic__module__number", "topic__order", "id")
             .values_list("id", "topic_id", "text", "is_hard"))
     for qid, tid, text, is_hard in rows:
@@ -222,6 +239,7 @@ def home(request):
         "account": billing.account_payload(user),
         "online": presence.online_count() if user.is_admin else None,  # faqat to'lov adminlariga ko'rinadi
         "total": total,
+        "mixed_total": total - (exam["count"] if exam else 0),  # "Aralash test" faqat (bepul) mavzu savollaridan
         "resume": session_payload(active) if active else None,
     })
 
@@ -255,7 +273,8 @@ def start_session(request):
         ids = pick_mixed(count or 30, exam_only=exam_only)
     if not ids:
         return Response({"detail": "Savollar topilmadi."}, status=400)
-    if not billing.account_payload(request.user)["can_answer"]:  # birinchi savolni ko'rsatishga ham mablag' yo'q
+    paid = is_paid_topic(topic) if topic else exam_only
+    if paid and not billing.account_payload(request.user)["can_answer"]:  # birinchi savolni ko'rsatishga ham mablag' yo'q
         return payment_required(request.user)
 
     with transaction.atomic():
@@ -323,7 +342,7 @@ def answer(request, pk):
             return Response({"detail": "Bunday variant yo‘q."}, status=400)
 
         if item.cost is None:  # odatda haq savol ko'rsatilganda olingan bo'ladi; bu — eski testlar uchun zaxira
-            cost = billing.charge_question(request.user.pk)
+            cost = billing.charge_question(request.user.pk) if is_paid_topic(item.question.topic) else 0
             if cost is None:
                 request.user.refresh_from_db()
                 return Response({"code": "payment_required",

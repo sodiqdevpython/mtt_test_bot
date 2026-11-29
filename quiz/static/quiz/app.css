@@ -485,3 +485,7 @@ body.has-qnav #app { padding-bottom: calc(108px + env(safe-area-inset-bottom)); 
 .pick-hint { margin: 0 2px 4px; text-align: center; color: var(--muted); font-size: .88rem; }
 .paynote.wait { margin: 12px 0 0; padding: 10px 14px; border-radius: 12px; background: #f6ecd7; color: #7a5216; font-weight: 600; }
 :root[data-theme="dark"] .paynote.wait { background: #3a2f18; color: var(--gold); }
+
+/* ------------------------------------------------ bepul (mavzular bo'yicha) testlar */
+.free-note { margin: 18px 2px 4px; padding: 10px 14px; border-radius: 12px; background: var(--ok-bg); color: var(--ok); font-weight: 700; font-size: .95rem; }
+.qbal.free { color: var(--ok); }
