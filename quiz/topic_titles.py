@@ -24,6 +24,7 @@ MODULES = {
 }
 
 TOPICS = {
+    "0.0": "Iyun oyi testlari",
     "0.1": "Sentabr oyi testlari",
     "0.2": "Oktabr oyi testlari",
     "0.4": "Noyabr oyi testlari",
